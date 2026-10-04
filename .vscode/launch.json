@@ -4,15 +4,40 @@
             "name": "Android Controller Flutter",
             "type": "dart",
             "request": "launch",
-            "cwd": "packages\\mobile_client",
-            "program": "lib/main.dart"
+            "cwd": "packages\\mobile_client\\lib",
+            "program": "main.dart",
+             "args": [
+                "--dart-define-from-file=secrets.json"
+            ]
         },
         {
             "name": "PC Client CLI (main.dart)",
             "type": "dart",
             "request": "launch",
-            "cwd": "packages\\cli_client\\lib",
-            "program": "main.dart"
+            "cwd": "packages\\desktop_client\\lib",
+            "program": "main.dart",
+            "args": [
+                "--dart-define-from-file=secrets.json"
+            ]
+        },
+        {
+            "name": "Flutter Current File (Debug)",
+            "request": "launch",
+            "type": "dart",
+            "program": "${file}",
+            "toolArgs": [
+                "--dart-define-from-file=secrets.json"
+            ]
+        },
+        {
+            "name": "Flutter Current File (Release)",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release",
+            "program": "${file}",
+            "toolArgs": [
+                "--dart-define-from-file=secrets.json"
+            ]
         }
     ]
 }
