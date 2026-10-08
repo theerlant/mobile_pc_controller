@@ -95,9 +95,9 @@ abstract final class PacketParser {
             "Truncated connectRequest packet: expected 9 bytes, got ${bytes.length}",
           );
         }
-        final protocolVersion = reader.getUint32(currentOffset, Endian.big);
+        final protocolVersion = reader.getUint32(currentOffset, Endian.little);
         currentOffset += 4;
-        final sessionId = reader.getUint32(currentOffset, Endian.big);
+        final sessionId = reader.getUint32(currentOffset, Endian.little);
 
         return ConnectRequestPacket(
           protocolVersion: protocolVersion,
@@ -112,7 +112,7 @@ abstract final class PacketParser {
         }
         final responseInt = reader.getUint8(currentOffset++);
         final connectionAccepted = responseInt == 0;
-        final sessionId = reader.getUint32(currentOffset, Endian.big);
+        final sessionId = reader.getUint32(currentOffset, Endian.little);
 
         return ConnectResponsePacket(
           connectionAccepted: connectionAccepted,
@@ -125,7 +125,7 @@ abstract final class PacketParser {
             "Truncated disconnectRequest packet: expected 5 bytes, got ${bytes.length}",
           );
         }
-        final sessionId = reader.getUint32(currentOffset, Endian.big);
+        final sessionId = reader.getUint32(currentOffset, Endian.little);
 
         return DisconnectRequestPacket(sessionId: sessionId);
 
@@ -135,7 +135,7 @@ abstract final class PacketParser {
             "Truncated data packet: expected at least 5 bytes, got ${bytes.length}",
           );
         }
-        final sessionId = reader.getUint32(currentOffset, Endian.big);
+        final sessionId = reader.getUint32(currentOffset, Endian.little);
         currentOffset += 4;
 
         final dataBytes = bytes.sublist(currentOffset);
@@ -152,7 +152,7 @@ abstract final class PacketParser {
             "Truncated heartbeat packet: expected 5 bytes, got ${bytes.length}",
           );
         }
-        final sessionId = reader.getUint32(currentOffset, Endian.big);
+        final sessionId = reader.getUint32(currentOffset, Endian.little);
 
         return HeartbeatPacket(sessionId: sessionId);
 

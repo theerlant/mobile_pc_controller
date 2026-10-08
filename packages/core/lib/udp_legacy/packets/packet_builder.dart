@@ -48,8 +48,8 @@ abstract final class PacketBuilder {
     final data = Uint8List(bufferSize);
     final byteData = ByteData.view(data.buffer);
     byteData.setUint8(0, PacketType.connectRequest.value);
-    byteData.setUint32(1, protocolVersion, Endian.big);
-    byteData.setUint32(5, sessionId, Endian.big);
+    byteData.setUint32(1, protocolVersion, Endian.little);
+    byteData.setUint32(5, sessionId, Endian.little);
 
     return data;
   }
@@ -67,7 +67,7 @@ abstract final class PacketBuilder {
     final byteData = ByteData.view(data.buffer);
     byteData.setUint8(0, PacketType.connectResponse.value);
     byteData.setUint8(1, acceptConnection ? 0 : 1);
-    byteData.setUint32(2, sessionId, Endian.big);
+    byteData.setUint32(2, sessionId, Endian.little);
 
     return data;
   }
@@ -81,7 +81,7 @@ abstract final class PacketBuilder {
     final data = Uint8List(bufferSize);
     final byteData = ByteData.view(data.buffer);
     byteData.setUint8(0, PacketType.disconnectRequest.value);
-    byteData.setUint32(1, sessionId, Endian.big);
+    byteData.setUint32(1, sessionId, Endian.little);
 
     return data;
   }
@@ -97,7 +97,7 @@ abstract final class PacketBuilder {
     final headerView = ByteData.view(header.buffer);
 
     headerView.setUint8(0, PacketType.data.value);
-    headerView.setUint32(1, sessionId, Endian.big);
+    headerView.setUint32(1, sessionId, Endian.little);
 
     final dataBytes = utf8.encode(jsonEncode(appData));
 
@@ -117,7 +117,7 @@ abstract final class PacketBuilder {
     final data = Uint8List(dataSize);
     final byteData = ByteData.view(data.buffer);
     byteData.setUint8(0, PacketType.heartbeat.value);
-    byteData.setUint32(1, sessionId, Endian.big);
+    byteData.setUint32(1, sessionId, Endian.little);
 
     return data;
   }

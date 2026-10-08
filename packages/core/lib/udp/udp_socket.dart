@@ -1,15 +1,14 @@
 import 'dart:io';
 
-import 'package:core/udp/packet_buffer.dart';
-import 'package:core/udp/udp_packet/udp_packet.dart';
-import 'package:core/udp/udp_packet/udp_packet_impl.dart';
+import 'package:core/network_packet/packet_buffer.dart';
+import 'package:core/network_packet/packet_resolver.dart';
+import 'package:core/network_packet/src/network_packet_base.dart';
 
 final _broadcastIPv4 = InternetAddress("255.255.255.255");
 
 class UdpSocket {
   final RawDatagramSocket _socket;
-  final int _port;
-  int get port => _port;
+  int get port => _socket.port;
 
   bool _writeReady = false;
 
@@ -22,7 +21,7 @@ class UdpSocket {
 
   final PacketBufferQueue _receivedBuffers = PacketBufferQueue();
 
-  UdpSocket._(this._socket, this._port) {
+  UdpSocket._(this._socket) {
     _socket.listen((event) {
       if (event == RawSocketEvent.read) {
         // Drain the socket buffer.
@@ -31,18 +30,20 @@ class UdpSocket {
 
           if (datagram == null) break;
 
-          // TODO: Run packet resolver API. Only callback if packet is correct.
-          final placeholder = BroadcastPacket(0, "Null");
+          // Drop datagrams that fail to resolve (bad version, unknown
+          // type, malformed payload, or invalid hash).
+          final packet = resolveNetworkPacket(datagram.data);
+          if (packet == null) continue;
 
           if (_receiveCallback != null) {
             _receiveCallback!.call((
-              packet: placeholder,
+              packet: packet,
               address: datagram.address,
               port: datagram.port,
             ));
           } else {
             _receivedBuffers.add(
-              placeholder,
+              packet,
               address: datagram.address,
               port: datagram.port,
             );
@@ -62,7 +63,7 @@ class UdpSocket {
 
     socket.broadcastEnabled = true;
 
-    return UdpSocket._(socket, port);
+    return UdpSocket._(socket);
   }
 
   void dispose() {
@@ -74,14 +75,14 @@ class UdpSocket {
   ///
   /// Return `true` if the send request is passed to the operating system, but does not indicate the packet is successfully sent to the target.
   bool send(
-    UdpPacket packet, {
+    NetworkPacket packet, {
     required InternetAddress targetAddress,
     int? targetPort,
   }) {
     final buffer = packet.toBuffer();
 
     final success =
-        _socket.send(buffer, targetAddress, targetPort ?? _port) ==
+        _socket.send(buffer, targetAddress, targetPort ?? _socket.port) ==
         buffer.length;
 
     // Also assign _writeReady
@@ -94,7 +95,7 @@ class UdpSocket {
   /// If [targetPort] is ommited, it will use the binding [port].
   ///
   /// Return `true` if the send request is passed to the operating system, but does not indicate the packet is successfully broadcasted.
-  bool broadcast(UdpPacket packet, {int? targetPort}) {
+  bool broadcast(NetworkPacket packet, {int? targetPort}) {
     return send(packet, targetAddress: _broadcastIPv4, targetPort: targetPort);
   }
 
@@ -125,7 +126,7 @@ class UdpSocket {
 
   /// Clear received data buffer by passing them to [onBuffer] callback to be handled.
   void drainReceivedBuffers(
-    Function(UdpPacket packet, InternetAddress address, int port) onBuffer,
+    Function(NetworkPacket packet, InternetAddress address, int port) onBuffer,
   ) {
     _receivedBuffers.drain(
       (data) => onBuffer(data.packet, data.address, data.port),

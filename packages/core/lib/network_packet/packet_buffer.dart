@@ -1,9 +1,13 @@
 import 'dart:collection';
 import 'dart:io';
 
-import 'package:core/udp/udp_packet/udp_packet.dart';
+import 'package:core/network_packet/src/network_packet_base.dart';
 
-typedef PacketBuffer = ({UdpPacket packet, InternetAddress address, int port});
+typedef PacketBuffer = ({
+  NetworkPacket packet,
+  InternetAddress address,
+  int port,
+});
 
 class PacketBufferQueue {
   final Queue<PacketBuffer> _buffer = Queue();
@@ -11,12 +15,12 @@ class PacketBufferQueue {
   bool get isBufferNotEmpty => _buffer.isNotEmpty;
   bool get isBufferEmpty => _buffer.isEmpty;
 
-  /// Drop all [UdpPacket] inside the buffer.
+  /// Drop all [_NetworkPacket] inside the buffer.
   void drop() => _buffer.clear();
 
   /// Add buffer to the back of the queue.
   void add(
-    UdpPacket packet, {
+    NetworkPacket packet, {
     required InternetAddress address,
     required int port,
   }) => _buffer.addLast((packet: packet, address: address, port: port));
