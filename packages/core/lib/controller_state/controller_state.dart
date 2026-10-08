@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:core/controller_state/src/generic_state.dart';
 import 'package:core/controller_state/src/xinput_state.dart';
 import 'package:flutter/foundation.dart';
@@ -30,6 +32,10 @@ class ControllerState {
     xinputState: XInputState.neutral,
   );
 
+  /// Total bytes of [toBytes]: generic state bytes + xinput state bytes.
+  static const int bytesLength =
+      GenericInputState.bytesLength + XInputState.bytesLength;
+
   ControllerState copyWith({
     GenericInputState? genericState,
     XInputState? xinputState,
@@ -37,6 +43,35 @@ class ControllerState {
     return ControllerState(
       genericState: genericState ?? this.genericState,
       xinputState: xinputState ?? this.xinputState,
+    );
+  }
+
+  Uint8List toBytes() {
+    return (BytesBuilder(copy: false)
+          ..add(genericState.toBytes())
+          ..add(xinputState.toBytes()))
+        .takeBytes();
+  }
+
+  /// Create instance from [bytes] produced by [toBytes].
+  ///
+  /// Throw [RangeError] if received [bytes.lengthInBytes] is not [bytesLength].
+  factory ControllerState.fromBytes(Uint8List bytes) {
+    if (bytes.lengthInBytes != bytesLength) {
+      throw RangeError.value(
+        bytes.lengthInBytes,
+        "bytes",
+        "Received bytes length (${bytes.lengthInBytes} bytes) is not of correct byte length!",
+      );
+    }
+
+    return ControllerState(
+      genericState: GenericInputState.fromUint8List(
+        bytes.sublist(0, GenericInputState.bytesLength),
+      ),
+      xinputState: XInputState.fromUint8List(
+        bytes.sublist(GenericInputState.bytesLength),
+      ),
     );
   }
 
