@@ -6,9 +6,9 @@ import 'package:core/network_packet/src/network_packet_const.dart';
 import 'package:core/network_packet/src/network_packet_types.dart';
 
 final class DisconnectPacket extends HashedPacket {
-  final int confCode;
+  final int sessionToken;
 
-  const DisconnectPacket(this.confCode) : super(packetTypeDisconnect);
+  const DisconnectPacket(this.sessionToken) : super(packetTypeDisconnect);
 
   factory DisconnectPacket.fromBytes(Uint8List bytes) {
     if (bytes.length != 4) {
@@ -23,7 +23,7 @@ final class DisconnectPacket extends HashedPacket {
   @override
   Uint8List toBufferPayload() {
     return Uint8List.sublistView(
-      ByteData(4)..setUint32(0, confCode, Endian.little),
+      ByteData(4)..setUint32(0, sessionToken, Endian.little),
     );
   }
 

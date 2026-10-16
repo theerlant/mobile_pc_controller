@@ -10,17 +10,17 @@ import 'package:flutter/foundation.dart';
 final class DataPacket extends HashedPacket {
   final int sequence;
 
-  /// Confirmation code of the pairing this data belongs to.
+  /// Session token of the pairing this data belongs to.
   /// Lets the receiver attribute the packet to a [ConnectedPeer].
-  final int confCode;
+  final int sessionToken;
 
   final ControllerState stateData;
 
-  const DataPacket(this.sequence, this.confCode, this.stateData)
+  const DataPacket(this.sequence, this.sessionToken, this.stateData)
     : super(packetTypeData);
 
   /// Payload layout is the reverse of [toBufferPayload]:
-  /// 8-byte little-endian [sequence], 4-byte little-endian [confCode],
+  /// 8-byte little-endian [sequence], 4-byte little-endian [sessionToken],
   /// followed by [ControllerState] bytes.
   ///
   /// Throw [RangeError] if [bytes] length is not
@@ -47,7 +47,7 @@ final class DataPacket extends HashedPacket {
 
     payload.buffer.asByteData()
       ..setUint64(0, sequence, Endian.little)
-      ..setUint32(8, confCode, Endian.little);
+      ..setUint32(8, sessionToken, Endian.little);
 
     payload.setRange(8 + 4, payload.length, stateBytes);
 

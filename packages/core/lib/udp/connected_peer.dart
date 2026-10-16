@@ -5,8 +5,8 @@ import 'package:core/network_packet/packets/broadcast_packet.dart';
 /// Remote peer of an established connection.
 ///
 /// Dumb state holder for one side to own (desktop owns its feeder, mobile
-/// owns its client): who the peer is, where to reach it, which confirmation
-/// code the pairing uses, and the newest accepted data sequence.
+/// owns its client): who the peer is, where to reach it, which session token
+/// the pairing established, and the newest accepted data sequence.
 ///
 /// Pass [address]/[port] from the received [PacketBuffer] to [UdpSocket.send].
 final class ConnectedPeer {
@@ -21,8 +21,13 @@ final class ConnectedPeer {
   InternetAddress address;
   int port;
 
-  /// Confirmation code both sides agreed on during the connect handshake.
-  final int confCode;
+  /// Bearer token both sides adopted during the pairing handshake.
+  /// Every data-channel packet must carry it to be attributed to this peer.
+  final int sessionToken;
+
+  /// Negotiated feed rate in Hz (see `supportedFeedRates`). Mutable: updated
+  /// by the config handshake after the session is established.
+  int rateHz;
 
   int? _lastSequence;
 
@@ -34,23 +39,24 @@ final class ConnectedPeer {
     required this.deviceName,
     required this.address,
     required this.port,
-    required this.confCode,
+    required this.sessionToken,
+    this.rateHz = 60,
   });
 
   /// Build a peer from a discovered [packet] received at
-  /// ([address], [port]). The caller supplies [confCode].
+  /// ([address], [port]). The caller supplies [sessionToken].
   factory ConnectedPeer.fromBroadcast(
     BroadcastPacket packet, {
     required InternetAddress address,
     required int port,
-    required int confCode,
+    required int sessionToken,
   }) {
     return ConnectedPeer(
       deviceId: packet.deviceId,
       deviceName: packet.deviceName,
       address: address,
       port: port,
-      confCode: confCode,
+      sessionToken: sessionToken,
     );
   }
 
@@ -91,5 +97,5 @@ final class ConnectedPeer {
   @override
   String toString() =>
       'ConnectedPeer(deviceId: $deviceId, name: $deviceName, '
-      'endpoint ${address.address}:$port, confCode: $confCode)';
+      'endpoint ${address.address}:$port, sessionToken: $sessionToken)';
 }

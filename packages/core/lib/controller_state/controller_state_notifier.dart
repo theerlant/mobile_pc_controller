@@ -9,6 +9,14 @@ class ControllerStateNotifier extends ChangeNotifier {
 
   ControllerState get state => _state;
 
+  /// Replace the whole state at once (e.g. from an incoming [DataPacket]).
+  /// No-op when [newState] equals the current state.
+  void replaceState(ControllerState newState) {
+    if (_state == newState) return;
+    _state = newState;
+    notifyListeners();
+  }
+
   /// Set a single Generic Input Buttons on [index] with [state].
   void setGenericButton(int index, bool state) {
     RangeError.checkValueInInterval(index, 0, 31);
@@ -151,7 +159,7 @@ class ControllerStateNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Set XInput Left Trigger with normalized [value].
+  /// Set XInput Right Trigger with normalized [value].
   /// Provided values clamped automatically.
   void setXInputRightTrigger(double value) {
     value = value.clamp(0, 1);
@@ -159,7 +167,7 @@ class ControllerStateNotifier extends ChangeNotifier {
     if (_state.xinputRightTriggerNormalized == value) return;
 
     _state = _state.copyWith(
-      xinputState: _state.xinputState.copyWith(leftTrigger: value),
+      xinputState: _state.xinputState.copyWith(rightTrigger: value),
     );
     notifyListeners();
   }

@@ -10,8 +10,12 @@ abstract class NetworkPacket {
   /// Packet type identifier
   final int packetType;
 
-  /// Hard-coded app protocol versioning
-  static const int version = 100;
+  /// Hard-coded app protocol versioning.
+  ///
+  /// Bump this whenever a packet layout changes: [resolveNetworkPacket]
+  /// drops mismatched versions, so old and new builds refuse each other
+  /// instead of misparsing.
+  static const int version = 101;
 
   /// Length of the header buffer in bytes
   @protected
@@ -68,6 +72,30 @@ abstract base class HashedPacket extends NetworkPacket {
   );
 
   const HashedPacket(super.packetType);
+
+  /// One-time pad for pairing-code obfuscation, bound to a single request.
+  ///
+  /// First 4 bytes of `SHA256(magic || requestId-le32 || sessionToken-le32)`
+  /// as a little-endian u32. Fresh per request since `requestId` is
+  /// single-use. This is obfuscation against casual sniffers, not encryption:
+  /// the magic is baked into the app binary and extractable. Real MITM
+  /// defense stays human comparison of the displayed codes.
+  static int pairingPad(int requestId, int sessionToken) {
+    final reqBytes = (ByteData(4)..setUint32(0, requestId, Endian.little))
+        .buffer
+        .asUint8List();
+    final sesBytes = (ByteData(4)..setUint32(0, sessionToken, Endian.little))
+        .buffer
+        .asUint8List();
+    final input = BytesBuilder(copy: false)
+      ..add(magicStringBytes)
+      ..add(reqBytes)
+      ..add(sesBytes);
+    final digest = sha256.convert(input.takeBytes()).bytes;
+    return ByteData.sublistView(
+      Uint8List.fromList(digest),
+    ).getUint32(0, Endian.little);
+  }
 
   @nonVirtual
   @override

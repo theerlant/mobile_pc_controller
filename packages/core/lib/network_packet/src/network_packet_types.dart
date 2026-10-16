@@ -11,4 +11,14 @@ const int packetTypeHeartbeat = 5;
 
 const int packetTypeIdConflict = 6;
 
+const int packetTypeConnFinal = 7;
+
+const int packetTypePing = 8;
+
+const int packetTypePong = 9;
+
+const int packetTypeConfig = 10;
+
+const int packetTypeConfigAck = 11;
+
 const int packetTypeDisconnect = 255;
