@@ -32,6 +32,14 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# Workaround for `permission_handler_windows` (0.2.2): its CMakeLists passes
+# the legacy `/await` flag, which MSVC 14.51+ (VS 2026 BuildTools) rejects
+# with `error STL1011` unless this macro is defined. The plugin only uses
+# `Permission.accessLocalNetwork` on Android 37+ in this app, so the legacy
+# coroutine behavior on Windows is irrelevant. Remove once upstream drops
+# `/await` (Baseflow/flutter-permission-handler#1534).
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
