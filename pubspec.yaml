@@ -8,5 +8,7 @@ environment:
 
 workspace:
   - packages/core
+  - packages/ui
   - packages/desktop_client
   - packages/mobile_client
+  - packages/integration_test
