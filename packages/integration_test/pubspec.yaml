@@ -1,0 +1,20 @@
+name: net_integration
+
+environment:
+  sdk: ^3.13.2
+resolution: workspace
+
+dependencies:
+  core: any
+  desktop_client: any
+  mobile_client: any
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
