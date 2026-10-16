@@ -142,9 +142,14 @@ void main() {
       final peer = _DatagramInbox(await _bindLoopback());
       try {
         final packets = <NetworkPacket>[
-          const ConnectRequestPacket(12345678, 11223344),
-          const ConnectAcknowledgePacket(11223344, true),
-          const ConnectAcknowledgePacket(11223344, false),
+          const ConnectRequestPacket(12345678, 11223344, 13579, 'phone', 99990000),
+          const ConnectAcknowledgePacket.deny(11223344),
+          ConnectAcknowledgePacket.verify(
+            requestId: 11223344,
+            codeHash: Uint8List.fromList(List.generate(32, (i) => i)),
+          ),
+          const ConnectFinalPacket(11223344, true),
+          const ConnectFinalPacket(11223344, false),
           const DataPacket(9, 11223344, ControllerState.neutral),
           const HeartbeatPacket(11223344),
           const IdConflictPacket(12345678),
@@ -154,6 +159,8 @@ void main() {
           packetTypeConnReq,
           packetTypeConnAck,
           packetTypeConnAck,
+          packetTypeConnFinal,
+          packetTypeConnFinal,
           packetTypeData,
           packetTypeHeartbeat,
           packetTypeIdConflict,
@@ -314,36 +321,51 @@ void main() {
   });
 
   group('connect handshake over loopback', () {
-    test('request is parsed, ack accept/deny round-trips as packets', () async {
+    test('request is parsed, ack verify/deny round-trips as packets', () async {
       const targetId = 0x12345678;
-      const confCode = 0x0BADF00D;
+      const requestId = 0x0BADF00D;
+      const requesterId = 777;
+      const sessionToken = 0x13579BDF;
 
       final client = await UdpSocket.create(0);
       final server = await UdpSocket.create(0);
       try {
-        // Server side: record requests and answer with queued statuses.
+        // Server side: record requests and answer verify with a canned hash,
+        // deny with a bare deny.
         final serverReceived = <PacketBuffer>[];
         final pendingStatus = Queue<bool>()..addAll([true, false]);
+        final cannedHash = Uint8List.fromList(List.generate(32, (i) => i));
         server.listen((buffer) {
           serverReceived.add(buffer);
           final packet = buffer.packet;
           if (packet is ConnectRequestPacket && pendingStatus.isNotEmpty) {
+            final accept = pendingStatus.removeFirst();
             server.send(
-              ConnectAcknowledgePacket(
-                packet.confCode,
-                pendingStatus.removeFirst(),
-              ),
+              accept
+                  ? ConnectAcknowledgePacket.verify(
+                      requestId: packet.requestId,
+                      codeHash: cannedHash,
+                    )
+                  : ConnectAcknowledgePacket.deny(packet.requestId),
               targetAddress: buffer.address,
               targetPort: buffer.port,
             );
           }
         });
 
-        for (final status in [true, false]) {
+        // First a verify-shaped accept, then a deny.
+        final expectedAcks = [true, false];
+        for (var i = 0; i < expectedAcks.length; i++) {
           final delivered = _nextBuffer(client);
           expect(
             client.send(
-              const ConnectRequestPacket(targetId, confCode),
+              const ConnectRequestPacket(
+                targetId,
+                requestId,
+                requesterId,
+                'phone',
+                sessionToken,
+              ),
               targetAddress: InternetAddress.loopbackIPv4,
               targetPort: server.port,
             ),
@@ -355,8 +377,13 @@ void main() {
           final ack = ackBuffer.packet;
           expect(ack, isA<ConnectAcknowledgePacket>());
           ack as ConnectAcknowledgePacket;
-          expect(ack.confCode, confCode);
-          expect(ack.status, status);
+          expect(ack.requestId, requestId);
+          expect(ack.status, expectedAcks[i]);
+          if (expectedAcks[i]) {
+            expect(ack.codeHash, cannedHash);
+          } else {
+            expect(ack.codeHash, isNull);
+          }
         }
 
         // Server saw both requests fully parsed.
@@ -367,7 +394,10 @@ void main() {
           expect(packet, isA<ConnectRequestPacket>());
           packet as ConnectRequestPacket;
           expect(packet.targetId, targetId);
-          expect(packet.confCode, confCode);
+          expect(packet.requestId, requestId);
+          expect(packet.requesterId, requesterId);
+          expect(packet.requesterName, 'phone');
+          expect(packet.sessionToken, sessionToken);
         }
       } finally {
         client.dispose();
@@ -392,12 +422,12 @@ void main() {
           ),
         );
         const sequence = 123456789;
-        const confCode = 0x0BADF00D;
+        const sessionToken = 0x0BADF00D;
 
         final received = _nextBuffer(receiver);
         expect(
           sender.send(
-            const DataPacket(sequence, confCode, state),
+            const DataPacket(sequence, sessionToken, state),
             targetAddress: InternetAddress.loopbackIPv4,
             targetPort: receiver.port,
           ),
@@ -410,7 +440,7 @@ void main() {
         expect(packet, isA<DataPacket>());
         packet as DataPacket;
         expect(packet.sequence, sequence);
-        expect(packet.confCode, confCode);
+        expect(packet.sessionToken, sessionToken);
         expect(packet.stateData.toBytes(), state.toBytes());
       } finally {
         sender.dispose();
@@ -470,7 +500,15 @@ void main() {
         expect(await sendRaw(badVersion), badVersion.length);
 
         final tampered =
-            Uint8List.fromList(const ConnectRequestPacket(1, 2).toBuffer())
+            Uint8List.fromList(
+              const ConnectRequestPacket(
+                1,
+                2,
+                3,
+                'phone',
+                4,
+              ).toBuffer(),
+            )
               ..[2] ^= 0xFF;
         expect(await sendRaw(tampered), tampered.length);
 

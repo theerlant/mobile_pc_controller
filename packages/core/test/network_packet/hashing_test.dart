@@ -24,7 +24,7 @@ Uint8List _expectedHash(Uint8List payload) {
 void main() {
   group('HashedPacket.toBuffer', () {
     test('appends a 32-byte hash matching sha256(payload + magic)', () {
-      const packet = ConnectRequestPacket(12345678, 11223344);
+      const packet = ConnectRequestPacket(12345678, 11223344, 13579, 'phone', 99990000);
       final buffer = packet.toBuffer();
       final payload = packet.toBufferPayload();
 
@@ -35,8 +35,8 @@ void main() {
     });
 
     test('different payloads produce different hashes', () {
-      const a = ConnectRequestPacket(1, 111);
-      const b = ConnectRequestPacket(1, 112);
+      const a = ConnectRequestPacket(1, 111, 1, 'a', 1);
+      const b = ConnectRequestPacket(1, 112, 1, 'a', 1);
       expect(
         a.toBuffer().sublist(a.toBuffer().length - 32),
         isNot(equals(b.toBuffer().sublist(b.toBuffer().length - 32))),
@@ -54,7 +54,7 @@ void main() {
 
   group('HashedPacket.isHashValid', () {
     test('intact buffer validates in both secure and insecure modes', () {
-      const packet = ConnectRequestPacket(12345678, 11223344);
+      const packet = ConnectRequestPacket(12345678, 11223344, 13579, 'phone', 99990000);
       final buffer = packet.toBuffer();
       final payload =
           Uint8List.fromList(buffer.sublist(2, buffer.length - 32));
@@ -65,7 +65,7 @@ void main() {
     });
 
     test('flipped payload byte fails validation after re-parsing', () {
-      const packet = ConnectRequestPacket(12345678, 11223344);
+      const packet = ConnectRequestPacket(12345678, 11223344, 13579, 'phone', 99990000);
       final tampered = Uint8List.fromList(packet.toBuffer());
       tampered[3] ^= 0xFF; // flip a payload byte, hash stays the same.
 
@@ -77,7 +77,7 @@ void main() {
     });
 
     test('flipped hash byte fails validation', () {
-      const packet = ConnectRequestPacket(12345678, 11223344);
+      const packet = ConnectRequestPacket(12345678, 11223344, 13579, 'phone', 99990000);
       final tampered = Uint8List.fromList(packet.toBuffer());
       tampered[tampered.length - 1] ^= 0x01;
 
@@ -89,13 +89,34 @@ void main() {
     });
 
     test('acknowledge accept/deny buffers validate', () {
-      for (final status in [true, false]) {
-        final packet = ConnectAcknowledgePacket(55556666, status);
+      final deny = ConnectAcknowledgePacket.deny(55556666);
+      final denyBuffer = deny.toBuffer();
+      final denyParsed = ConnectAcknowledgePacket.fromBytes(
+        Uint8List.fromList(denyBuffer.sublist(2, denyBuffer.length - 32)),
+      );
+      expect(denyParsed.status, isFalse);
+      expect(denyParsed.isHashValid(denyBuffer, secure: true), isTrue);
+
+      final verify = ConnectAcknowledgePacket.verify(
+        requestId: 55556666,
+        codeHash: Uint8List.fromList(List.generate(32, (i) => i)),
+      );
+      final verifyBuffer = verify.toBuffer();
+      final verifyParsed = ConnectAcknowledgePacket.fromBytes(
+        Uint8List.fromList(verifyBuffer.sublist(2, verifyBuffer.length - 32)),
+      );
+      expect(verifyParsed.status, isTrue);
+      expect(verifyParsed.isHashValid(verifyBuffer, secure: true), isTrue);
+    });
+
+    test('final buffers validate', () {
+      for (final accepted in [true, false]) {
+        final packet = ConnectFinalPacket(55556666, accepted);
         final buffer = packet.toBuffer();
-        final parsed = ConnectAcknowledgePacket.fromBytes(
+        final parsed = ConnectFinalPacket.fromBytes(
           Uint8List.fromList(buffer.sublist(2, buffer.length - 32)),
         );
-        expect(parsed.status, status);
+        expect(parsed.accepted, accepted);
         expect(parsed.isHashValid(buffer, secure: true), isTrue);
       }
     });

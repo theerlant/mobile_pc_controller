@@ -9,18 +9,18 @@ ConnectedPeer _peer() => ConnectedPeer(
       deviceName: 'Rig',
       address: InternetAddress.loopbackIPv4,
       port: 5000,
-      confCode: 1111,
+      sessionToken: 1111,
     );
 
 void main() {
   group('ConnectedPeer', () {
-    test('stores endpoint, identity, and conf code', () {
+    test('stores endpoint, identity, and session token', () {
       final peer = _peer();
       expect(peer.deviceId, 0x12345678);
       expect(peer.deviceName, 'Rig');
       expect(peer.address, InternetAddress.loopbackIPv4);
       expect(peer.port, 5000);
-      expect(peer.confCode, 1111);
+      expect(peer.sessionToken, 1111);
       expect(peer.lastSequence, isNull);
     });
 
@@ -29,12 +29,12 @@ void main() {
         const BroadcastPacket(77, 'feeder'),
         address: InternetAddress.loopbackIPv4,
         port: 6000,
-        confCode: 2222,
+        sessionToken: 2222,
       );
       expect(peer.deviceId, 77);
       expect(peer.deviceName, 'feeder');
       expect(peer.port, 6000);
-      expect(peer.confCode, 2222);
+      expect(peer.sessionToken, 2222);
     });
 
     test('updateEndpoint reports change and swaps address/port', () {
@@ -75,7 +75,7 @@ void main() {
         deviceName: 'Other name',
         address: InternetAddress('127.0.0.2'),
         port: 9999,
-        confCode: 9999,
+        sessionToken: 9999,
       );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
@@ -87,7 +87,7 @@ void main() {
               deviceName: 'Rig',
               address: InternetAddress.loopbackIPv4,
               port: 5000,
-              confCode: 1111,
+              sessionToken: 1111,
             ),
         isFalse,
       );
