@@ -49,7 +49,6 @@ class _ControllerLayoutListState extends State<ControllerLayoutList> {
 
 class _ControllerLayoutEntry extends StatelessWidget {
   const new({
-    super.key,
     required this.icon,
     required this.name,
     this.author = "Default",
@@ -160,10 +159,7 @@ class _ControllerLayoutEntry extends StatelessWidget {
                         ),
                         child: SizedBox.expand(
                           child: Center(
-                            child: BodyText(
-                              "Play",
-                              color: AppColors.surface,
-                            ),
+                            child: BodyText("Play", color: AppColors.surface),
                           ),
                         ),
                       ),
@@ -175,11 +171,7 @@ class _ControllerLayoutEntry extends StatelessWidget {
             ],
           ),
           isDefault
-              ? Positioned(
-                  top: 0,
-                  right: 0,
-                  child: LabelText.item("Default"),
-                )
+              ? Positioned(top: 0, right: 0, child: LabelText.item("Default"))
               : SizedBox.shrink(),
         ],
       ),

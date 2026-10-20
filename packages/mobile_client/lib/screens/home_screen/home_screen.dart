@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_client/main.dart';
+import 'package:mobile_client/screens/home_screen/client_discovery_section/client_discovery_section.dart';
 import 'package:mobile_client/screens/home_screen/components/connection_info.dart';
 import 'package:mobile_client/screens/home_screen/home_screen_const.dart';
 import 'package:mobile_client/screens/home_screen/layout_selection_section/layout_selection_section.dart';
@@ -34,6 +36,12 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final server = AppRootProvider.of(context)?.server;
+
+    if (server == null) {
+      return Center(child: Text("AppRootProvider is missing!"));
+    }
+
     return SafeArea(
       child: Padding(
         padding: AppSpacings.edgeInsetsRegular,
@@ -41,7 +49,18 @@ class HomeScreen extends StatelessWidget {
           spacing: AppSpacings.paddingMedium,
           children: [
             _topRow(),
-            _bottomExpandedContent(child: const LayoutSelectionSection()),
+            _bottomExpandedContent(
+              // The server is a ChangeNotifier: the bottom half swaps
+              // between discovery and layout selection as the session
+              // state changes, so it has to rebuild on every notification.
+              child: ListenableBuilder(
+                listenable: server,
+                builder: (context, _) =>
+                    (server.connectedPeer != null && server.isConnected)
+                    ? const LayoutSelectionSection()
+                    : const ClientDiscoverySection(),
+              ),
+            ),
           ],
         ),
       ),

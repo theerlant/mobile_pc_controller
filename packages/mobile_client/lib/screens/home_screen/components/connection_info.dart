@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mobile_client/main.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
@@ -29,16 +31,41 @@ class DeviceConnectionContainer extends StatelessWidget {
         onDisconnect: () {},
       );
     } else {
-      child = Placeholder();
+      child = _DisconnectedNetwork();
     }
 
     return AppCard(child: child);
   }
 }
 
+class _DisconnectedNetwork extends StatelessWidget {
+  const new({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const SizedBox(width: AppSpacings.paddingXLarge),
+        Transform.rotate(
+          angle: -math.pi / 4,
+          child: Icon(PhosphorIconsRegular.gameController, size: 32.0),
+        ),
+        const SizedBox(width: AppSpacings.paddingXLarge),
+        Column(
+          mainAxisAlignment: .center,
+          crossAxisAlignment: .start,
+          children: [
+            LabelText.section("Standby".toUpperCase()),
+            BodyText.large("Connect to a device to start"),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _ConnectedNetwork extends StatelessWidget {
   const new({
-    super.key,
     required this.peerName,
     required this.ipAddress,
     required this.latencyMs,
@@ -127,10 +154,7 @@ class NetworkLatency extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       spacing: AppSpacings.paddingMedium,
-      children: [
-        LabelText.item("$latencyMs MS"),
-        _netIconBuilder(),
-      ],
+      children: [LabelText.item("$latencyMs MS"), _netIconBuilder()],
     );
   }
 }

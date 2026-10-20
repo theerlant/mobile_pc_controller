@@ -72,4 +72,40 @@ void main() {
       AppBorders.cardOutlined,
     );
   });
+
+  testWidgets('MeasuredSize reports child size and resizes', (tester) async {
+    final reported = <Size>[];
+    var boxSize = const Size(100, 50);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: MeasuredSize(
+            onSize: reported.add,
+            child: SizedBox.fromSize(size: boxSize),
+          ),
+        ),
+      ),
+    );
+    expect(reported, [boxSize]);
+
+    // Unchanged size must not re-report.
+    await tester.pump();
+    expect(reported, [boxSize]);
+
+    boxSize = const Size(200, 80);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: MeasuredSize(
+            onSize: reported.add,
+            child: SizedBox.fromSize(size: boxSize),
+          ),
+        ),
+      ),
+    );
+    expect(reported, [const Size(100, 50), boxSize]);
+  });
 }

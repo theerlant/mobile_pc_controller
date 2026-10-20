@@ -38,8 +38,6 @@ class LayoutSelectionSection extends StatelessWidget {
                   ],
                 ),
               ),
-              const Spacer(),
-              const LabelText.item("v 1.00"),
             ],
           ),
         ),
