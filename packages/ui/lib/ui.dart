@@ -14,6 +14,7 @@ export 'src/components/label_text.dart';
 
 // Shared components / effects.
 export 'src/components/app_card.dart';
+export 'src/components/measured_size.dart';
 export 'src/components/positioned_tooltip.dart';
 export 'src/components/slow_loading_bar.dart';
 export 'src/effects/loading_painter.dart';

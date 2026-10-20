@@ -23,6 +23,7 @@ abstract final class AppSpacings {
   static const double gapSmall = 6.0;
 
   // == Edge insets
+  static const edgeInsetsXLarge = EdgeInsets.all(paddingXLarge);
   static const edgeInsetsLarge = EdgeInsets.all(paddingLarge);
   static const edgeInsetsRegular = EdgeInsets.all(paddingRegular);
   static const edgeInsetsMedium = EdgeInsets.all(paddingMedium);

@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 class LoadingPainter extends CustomPainter {
-  const new(this.progress);
+  const new(this.progress, {this.radius = 0.6, this.circularness = 0.5});
 
   final double progress;
+  final double radius;
+
+  /// Sweeping gradient angles. `1` means the sweep covers the entire circle.
+  final double circularness;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -22,12 +26,12 @@ class LoadingPainter extends CustomPainter {
       ],
       stops: const [0.0, 0.4, 0.6, 1],
       startAngle: 0.0,
-      endAngle: math.pi,
+      endAngle: math.pi * 2 * circularness,
     );
 
-    const radialGrad = RadialGradient(
+    final radialGrad = RadialGradient(
       colors: [Colors.transparent, Colors.black87],
-      radius: 0.6,
+      radius: radius,
       stops: [0.3, 1.0],
     );
 
