@@ -30,6 +30,32 @@ typedef DiscoveredPeer = ({
   DateTime lastSeen,
 });
 
+/// How a pairing attempt ended.
+///
+/// Set on the server when a request stops being in flight, so the UI can
+/// tell "the desktop declined" from "the codes did not match" from "we ran
+/// out of time" without having to correlate the individual callbacks.
+enum PairingOutcome {
+  /// No attempt has ended yet (a request is in flight, or none was made).
+  none,
+
+  /// The desktop accepted the compare code; the session is established.
+  connected,
+
+  /// The desktop rejected the request.
+  denied,
+
+  /// The desktop submitted a code that did not verify.
+  verificationFailed,
+
+  /// No answer arrived before [Server.ackTimeout].
+  timeout,
+
+  /// The request was dropped before it was answered: the local side
+  /// cancelled it, or the remote walked away.
+  cancelled,
+}
+
 /// Mobile-side network server (the initiator/sender side).
 ///
 /// Mirrors desktop `Client`: owns the [UdpSocket], discovers desktops from
@@ -164,6 +190,15 @@ class Server extends ChangeNotifier implements PacketRouter {
   String? get pendingPairingCode => _pendingRequest?.code;
 
   bool get hasPendingConnection => _pendingRequest != null;
+
+  PairingOutcome _lastOutcome = PairingOutcome.none;
+
+  /// How the last pairing attempt ended.
+  ///
+  /// [PairingOutcome.none] while a request is still in flight (and before
+  /// the first attempt). The UI reads this to tell "the desktop declined"
+  /// from "the codes did not match" from "we ran out of time".
+  PairingOutcome get lastOutcome => _lastOutcome;
 
   final Map<int, DiscoveredPeer> _discovered = {};
 
@@ -352,6 +387,9 @@ class Server extends ChangeNotifier implements PacketRouter {
   }) {
     if (_connectedPeer != null || _pendingRequest != null) return false;
 
+    // A new attempt invalidates the previous outcome.
+    _lastOutcome = PairingOutcome.none;
+
     final peer = ConnectedPeer(
       deviceId: targetDeviceId,
       deviceName: targetDeviceName,
@@ -385,6 +423,7 @@ class Server extends ChangeNotifier implements PacketRouter {
     _ackTimer = Timer(ackTimeout, () {
       if (_pendingRequest == null) return;
       _pendingRequest = null;
+      _lastOutcome = PairingOutcome.timeout;
       notifyListeners();
       onConnectTimeout?.call();
     });
@@ -419,6 +458,7 @@ class Server extends ChangeNotifier implements PacketRouter {
     _ackTimer?.cancel();
     _ackTimer = null;
     _pendingRequest = null;
+    _lastOutcome = PairingOutcome.cancelled;
     notifyListeners();
     return true;
   }
@@ -699,6 +739,7 @@ class Server extends ChangeNotifier implements PacketRouter {
       _ackTimer?.cancel();
       _ackTimer = null;
       _pendingRequest = null;
+      _lastOutcome = PairingOutcome.denied;
       notifyListeners();
       onConnectionDenied?.call();
       return;
@@ -731,11 +772,13 @@ class Server extends ChangeNotifier implements PacketRouter {
     );
     _pendingRequest = null;
     if (!matches) {
+      _lastOutcome = PairingOutcome.verificationFailed;
       notifyListeners();
       onVerificationFailed?.call();
       return;
     }
     _connectedPeer = pending.peer;
+    _lastOutcome = PairingOutcome.connected;
     _sequence = 0;
     if (_autoSend) startHeartbeat();
     startPing();
@@ -846,6 +889,7 @@ class Server extends ChangeNotifier implements PacketRouter {
       _ackTimer?.cancel();
       _ackTimer = null;
       _pendingRequest = null;
+      _lastOutcome = PairingOutcome.cancelled;
       notifyListeners();
       return;
     }
