@@ -74,7 +74,7 @@ class AppRoot extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       themeMode: ThemeMode.dark,
-      darkTheme: AppTheme.dark(),
+      darkTheme: AppTheme.darkTheme,
       home: Scaffold(
         appBar: WindowTitlebar(),
         body: WindowShell(
