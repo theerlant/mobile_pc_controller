@@ -101,10 +101,10 @@ class ControllerStateNotifier extends ChangeNotifier {
 
     int newButtons = _state.xinputState.buttons;
 
-    (newButtons, _) = setBitFlag(newButtons, xinputDpadUpMask, up);
-    (newButtons, _) = setBitFlag(newButtons, xinputDpadRightMask, right);
-    (newButtons, _) = setBitFlag(newButtons, xinputDpadDownMask, down);
-    (newButtons, _) = setBitFlag(newButtons, xinputDpadLeftMask, left);
+    (newButtons, _) = setBitMask(newButtons, xinputDpadUpMask, up);
+    (newButtons, _) = setBitMask(newButtons, xinputDpadRightMask, right);
+    (newButtons, _) = setBitMask(newButtons, xinputDpadDownMask, down);
+    (newButtons, _) = setBitMask(newButtons, xinputDpadLeftMask, left);
 
     _state = _state.copyWith(
       xinputState: _state.xinputState.copyWith(buttons: newButtons),
@@ -174,7 +174,7 @@ class ControllerStateNotifier extends ChangeNotifier {
 
   /// Helper methods that automatically changes a single XInput button.
   void _setXInputButton(int mask, bool state) {
-    var (newButtons, changed) = setBitFlag(
+    var (newButtons, changed) = setBitMask(
       _state.xinputState.buttons,
       mask,
       state,

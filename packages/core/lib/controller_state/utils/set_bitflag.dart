@@ -21,3 +21,22 @@
 
   return (updatedFlag, true);
 }
+
+/// Set the single-bit [mask] on [source] to [state].
+///
+/// Unlike [setBitFlag], [mask] is the flag itself (e.g. `0x0008`), not a bit
+/// index.
+///
+/// return a tuple containing [updatedFlag] and [changed].
+/// Can be used to determine whether to notify external resource.
+(int updatedFlag, bool changed) setBitMask(int source, int mask, bool state) {
+  final currentState = (source & mask) != 0;
+
+  if (currentState == state) {
+    return (source, false);
+  }
+
+  final updatedFlag = state ? source | mask : source & ~mask;
+
+  return (updatedFlag, true);
+}
