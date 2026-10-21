@@ -95,4 +95,27 @@ class XInputState {
       buttons: buttons ?? this.buttons,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    return other is XInputState &&
+        other.leftThumbX == leftThumbX &&
+        other.leftThumbY == leftThumbY &&
+        other.rightThumbX == rightThumbX &&
+        other.rightThumbY == rightThumbY &&
+        other.leftTrigger == leftTrigger &&
+        other.rightTrigger == rightTrigger &&
+        other.buttons == buttons;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    leftThumbX,
+    leftThumbY,
+    rightThumbX,
+    rightThumbY,
+    leftTrigger,
+    rightTrigger,
+    buttons,
+  );
 }

@@ -102,4 +102,20 @@ class GenericInputState {
       dpad: dpad ?? this.dpad,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    return other is GenericInputState &&
+        other.x == x &&
+        other.y == y &&
+        other.z == z &&
+        other.rx == rx &&
+        other.ry == ry &&
+        other.rz == rz &&
+        other.buttons == buttons &&
+        other.dpad == dpad;
+  }
+
+  @override
+  int get hashCode => Object.hash(x, y, z, rx, ry, rz, buttons, dpad);
 }
