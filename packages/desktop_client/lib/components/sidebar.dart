@@ -1,6 +1,6 @@
 import 'package:ui/ui.dart';
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 class Sidebar extends StatelessWidget {
   const new({super.key, this.flex});

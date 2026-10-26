@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:mobile_client/screens/controller_screen/controller_screen.dart';
 import 'package:mobile_client/screens/home_screen/home_screen.dart';
 import 'package:mobile_client/screens/permission_gate.dart';
 import 'package:mobile_client/services/server/server.dart';
@@ -8,14 +10,20 @@ import 'package:ui/ui.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Create server instance
   final server = await Server.create(port: 5000, deviceName: 'My Phone');
 
+  // Hide systemUI
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
+  // Force landscape orientations
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
+
+  // Wait soloud instance init
+  await SoLoud.instance.init(channels: .mono, lowLatency: true);
 
   runApp(AppRootProvider(server: server, child: const AppRoot()));
 }
@@ -46,9 +54,9 @@ class AppRoot extends StatelessWidget {
     return MaterialApp(
       themeMode: .dark,
       darkTheme: AppTheme.darkTheme,
-      home: Scaffold(
+      home: const Scaffold(
         backgroundColor: AppColors.background,
-        body: const PermissionGate(child: HomeScreen()),
+        body: PermissionGate(child: ControllerScreen()),
       ),
     );
   }

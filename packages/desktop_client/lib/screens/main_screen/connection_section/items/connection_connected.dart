@@ -1,7 +1,7 @@
 import 'package:desktop_client/main.dart';
 import 'package:desktop_client/screens/main_screen/components/connecting_device_identifier.dart';
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
 
 class ConnectionConnected extends StatelessWidget {
@@ -66,7 +66,7 @@ class ConnectionInfo extends StatelessWidget {
                                 PositionedTooltip(
                                   "Input frequency setting from the connected device.\nReal frequency depends on network condition.",
                                   position: TooltipPosition.above,
-                                  child: Icon(PhosphorIcons.info, size: 24.0),
+                                  child: Icon(PhosphorIconsRegular.info, size: 24.0),
                                 ),
                               ],
                             ),
@@ -156,8 +156,8 @@ class ConnectionStatus extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(PhosphorIcons.signOutBold, size: 24.0),
-                Icon(PhosphorIcons.xBold, size: 24.0),
+                Icon(PhosphorIconsBold.signOut, size: 24.0),
+                Icon(PhosphorIconsBold.x, size: 24.0),
               ],
             ),
           ),

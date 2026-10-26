@@ -6,14 +6,6 @@ import 'package:permission_handler/permission_handler.dart';
 
 /// Wraps [child] with a local-network permission notice (Android
 /// `ACCESS_LOCAL_NETWORK`) that discovery and pairing run on.
-///
-/// Deliberately fail-open instead of a blocking gate: the runtime permission
-/// only exists on API 37+, where the plugin reports it normally. On older
-/// Android the plugin finds no matching manifest entry
-/// (`No permissions found in manifest`) and reports denied even though LAN
-/// access is always allowed there — blocking would brick the app on those
-/// phones. So the app always shows; a dismissible banner offers Allow /
-/// Settings only while access is actually missing.
 class PermissionGate extends StatefulWidget {
   final Widget child;
 

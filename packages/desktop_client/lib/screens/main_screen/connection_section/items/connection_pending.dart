@@ -1,7 +1,7 @@
 import 'package:desktop_client/main.dart';
 import 'package:desktop_client/screens/main_screen/components/connecting_device_identifier.dart';
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
 
 /// Pending pair-request card.
