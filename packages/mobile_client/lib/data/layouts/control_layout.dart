@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:mobile_client/data/control_layout/control_exception.dart';
-import 'package:mobile_client/data/control_layout/control_icon.dart';
-import 'package:mobile_client/data/control_layout/control_unit.dart';
+import 'package:mobile_client/data/layouts/control_exception.dart';
+import 'package:mobile_client/data/layouts/control_icon.dart';
+import 'package:mobile_client/data/layouts/control_unit.dart';
 
 /// Authoring canvas a layout's normalized control geometry refers to.
 ///

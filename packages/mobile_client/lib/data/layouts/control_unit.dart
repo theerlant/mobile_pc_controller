@@ -1,5 +1,5 @@
 import 'package:core/controller_state/control_target.dart';
-import 'package:mobile_client/data/control_layout/control_icon.dart';
+import 'package:mobile_client/data/layouts/control_icon.dart';
 
 /// The kind of control a [ControlUnit] represents.
 ///

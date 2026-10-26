@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_client/components/control_icon_data.dart';
-import 'package:mobile_client/data/control_layout/control_exception.dart';
-import 'package:mobile_client/data/control_layout/control_icon.dart';
-import 'package:mobile_client/data/control_layout/control_layout.dart';
-import 'package:mobile_client/data/control_layout/control_unit.dart';
+import 'package:mobile_client/data/layouts/control_exception.dart';
+import 'package:mobile_client/data/layouts/control_icon.dart';
+import 'package:mobile_client/data/layouts/control_layout.dart';
+import 'package:mobile_client/data/layouts/control_unit.dart';
 
 Map<String, dynamic> _layoutJson() => {
   "schema_version": 1,
