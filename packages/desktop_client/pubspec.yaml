@@ -15,7 +15,7 @@ dependencies:
   flutter_test:
     sdk: flutter
   gamepads: ^0.1.12
-  phosphoricons_flutter: ^1.1.1
+  phosphor_icons: ^3.0.1
   signals: ^7.1.0
   win32: ^6.4.0
   win32_registry: ^3.0.3
