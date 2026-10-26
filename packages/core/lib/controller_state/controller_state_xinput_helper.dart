@@ -22,8 +22,8 @@ extension ControllerStateStaticHelper on ControllerState {
   bool get xinputBack => _getXinputButton(xinputBackMask);
   bool get xinputLThumb => _getXinputButton(xinputLeftThumbMask);
   bool get xinputRThumb => _getXinputButton(xinputRightThumbMask);
-  bool get xinputLShoulder => _getXinputButton(xinputLeftShoulderMask);
-  bool get xinputRShoulder => _getXinputButton(xinputRightShoulderMask);
+  bool get xinputLeftShoulder => _getXinputButton(xinputLeftShoulderMask);
+  bool get xinputRightShoulder => _getXinputButton(xinputRightShoulderMask);
   bool get xinputGuide => _getXinputButton(xinputGuideMask);
   bool get xinputA => _getXinputButton(xinputAMask);
   bool get xinputB => _getXinputButton(xinputBMask);
@@ -45,7 +45,7 @@ extension ControllerStateStaticHelper on ControllerState {
   int get xinputLeftTrigger => _getXinputTrigger(xinputState.leftTrigger);
 
   /// Raw value (0 to 255) of the right trigger on the XInput device
-  int get xinputRightrigger => _getXinputTrigger(xinputState.rightTrigger);
+  int get xinputRightTrigger => _getXinputTrigger(xinputState.rightTrigger);
 
   // ==== Thumbs ====
   int _getXinputThumbSingle(double value) =>

@@ -59,6 +59,36 @@ void main() {
     });
   });
 
+  group('setXInput thumbs', () {
+    test('right thumb updates only the right thumb', () {
+      notifier.setXInputLeftThumb(0.1, 0.2);
+      notifier.setXInputRightThumb(0.3, -0.4);
+
+      expect(notifier.state.xinputLeftThumbNormalized, const Offset(0.1, 0.2));
+      expect(
+        notifier.state.xinputRightThumbNormalized,
+        const Offset(0.3, -0.4),
+      );
+    });
+
+    test('left thumb updates only the left thumb', () {
+      notifier.setXInputRightThumb(0.3, -0.4);
+      notifier.setXInputLeftThumb(0.1, 0.2);
+
+      expect(notifier.state.xinputLeftThumbNormalized, const Offset(0.1, 0.2));
+      expect(
+        notifier.state.xinputRightThumbNormalized,
+        const Offset(0.3, -0.4),
+      );
+    });
+
+    test('thumb values are clamped', () {
+      notifier.setXInputRightThumb(2, -2);
+
+      expect(notifier.state.xinputRightThumbNormalized, const Offset(1, -1));
+    });
+  });
+
   group('setXInput buttons', () {
     test('setXInputA sets and clears only the A mask', () {
       notifier.setXInputA(true);
