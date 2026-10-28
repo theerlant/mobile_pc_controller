@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:mobile_client/data/layouts/control_icon.dart';
+import 'package:mobile_client/domain/layouts/entities/control_icon.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 /// Maps the document-level [ControlIcon] catalog onto the mobile client's icon

@@ -1,5 +1,5 @@
 import 'package:core/controller_state/control_target.dart';
-import 'package:mobile_client/data/layouts/control_icon.dart';
+import 'package:mobile_client/domain/layouts/entities/control_icon.dart';
 
 /// The kind of control a [ControlUnit] represents.
 ///
@@ -69,15 +69,13 @@ enum ButtonShape {
 
 /// A single control placed on a `ControlLayout`.
 ///
-/// Geometry is normalized against the layout's authoring canvas:
-///
 /// * [xOffset] and [yOffset] are the **center** of the control, `0..1` of the
-///   canvas width and height.
-/// * [dimension] is the control's footprint as a fraction of the canvas
+///   safe screen width and height.
+/// * [dimension] is the control's footprint as a fraction of the screen
 ///   **shortest side**, so a square control stays square on any screen.
 ///
 /// Only the normalized ranges are validated; whether a control visually fits
-/// inside the canvas is the editor's concern.
+/// inside the screen is the editor's concern.
 sealed class ControlUnit {
   /// Stable identity of this control within its layout.
   ///
@@ -120,6 +118,30 @@ sealed class ControlUnit {
       ControlKind.button => ButtonControlUnit.fromJson(json),
       ControlKind.dpad => DpadControlUnit.fromJson(json),
     };
+  }
+
+  /// Throw [ArgumentError] when this unit cannot be persisted as a document.
+  ///
+  /// Parsing validates the same rules and reports them as [FormatException]s.
+  /// This method guards the authoring path, where the constructor asserts are
+  /// unavailable in release builds and an invalid unit would otherwise be
+  /// written to disk and rejected on the next load.
+  void validate() {
+    if (id.isEmpty) {
+      throw ArgumentError.value(id, "id", "must not be empty");
+    }
+
+    if (!(dimension > 0 && dimension <= 1)) {
+      throw ArgumentError.value(dimension, "dimension", "must be in (0, 1]");
+    }
+
+    if (!(xOffset >= 0 && xOffset <= 1)) {
+      throw ArgumentError.value(xOffset, "xOffset", "must be in [0, 1]");
+    }
+
+    if (!(yOffset >= 0 && yOffset <= 1)) {
+      throw ArgumentError.value(yOffset, "yOffset", "must be in [0, 1]");
+    }
   }
 
   Map<String, dynamic> toJson();
@@ -217,6 +239,27 @@ class SteerControlUnit extends ControlUnit {
   @override
   ControlKind get kind => ControlKind.steer;
 
+  @override
+  void validate() {
+    super.validate();
+
+    if (!(maxRotationDegree > 0)) {
+      throw ArgumentError.value(
+        maxRotationDegree,
+        "maxRotationDegree",
+        "must be > 0",
+      );
+    }
+
+    if (!(centerDegreePerSecond > 0)) {
+      throw ArgumentError.value(
+        centerDegreePerSecond,
+        "centerDegreePerSecond",
+        "must be > 0",
+      );
+    }
+  }
+
   factory SteerControlUnit.fromJson(Map<String, dynamic> json) {
     return SteerControlUnit(
       id: _readString(json, "id"),
@@ -271,26 +314,35 @@ class SteerControlUnit extends ControlUnit {
   );
 }
 
+/// Orientation of a pedal control.
 enum PedalOrientation {
   horizontal("hoz"),
   horizontalReversed("hoz_r"),
   vertical("vert"),
   verticalReversed("vert_r");
 
-  final String value;
+  /// Stable name used in layout JSON.
+  final String jsonName;
 
-  const PedalOrientation(this.value);
+  const PedalOrientation(this.jsonName);
 
-  @override
-  String toString() {
-    return value;
-  }
+  /// Parse an orientation from its [jsonName].
+  ///
+  /// Throws [FormatException] for a non-string or unknown name.
+  static PedalOrientation fromJson(Object? raw) {
+    if (raw is! String) {
+      throw FormatException(
+        '"orientation" must be a string, got ${raw.runtimeType}.',
+      );
+    }
 
-  /// Return PedalOrientation from literal string. Throw [StateError] if
-  /// string is invald.
-  static PedalOrientation fromString(String value) {
-    return PedalOrientation.values.firstWhere(
-      (orientation) => orientation.value == value,
+    for (final orientation in values) {
+      if (orientation.jsonName == raw) return orientation;
+    }
+
+    throw FormatException(
+      'Unknown pedal orientation "$raw". Expected one of: '
+      '${values.map((orientation) => orientation.jsonName).join(', ')}.',
     );
   }
 }
@@ -326,6 +378,15 @@ class PedalControlUnit extends ControlUnit {
   @override
   ControlKind get kind => ControlKind.pedal;
 
+  @override
+  void validate() {
+    super.validate();
+
+    if (!(length > 0 && length <= 1)) {
+      throw ArgumentError.value(length, "length", "must be in (0, 1]");
+    }
+  }
+
   factory PedalControlUnit.fromJson(Map<String, dynamic> json) {
     return PedalControlUnit(
       id: _readString(json, "id"),
@@ -335,9 +396,7 @@ class PedalControlUnit extends ControlUnit {
         json["axis_target"],
         field: "axis_target",
       ),
-      orientation: PedalOrientation.fromString(
-        _readString(json, "orientation"),
-      ),
+      orientation: PedalOrientation.fromJson(json["orientation"]),
       returnToCenter: _readBool(json, "return_to_center", fallback: true),
       xOffset: _readUnitInterval(json, "x_offset"),
       yOffset: _readUnitInterval(json, "y_offset"),
@@ -353,7 +412,7 @@ class PedalControlUnit extends ControlUnit {
     "y_offset": yOffset,
     "length": length,
     "axis_target": axisTarget.toJson(),
-    "orientation": orientation.value,
+    "orientation": orientation.jsonName,
     "return_to_center": returnToCenter,
   };
 
@@ -417,6 +476,25 @@ class ButtonControlUnit extends ControlUnit {
 
   @override
   ControlKind get kind => ControlKind.button;
+
+  @override
+  void validate() {
+    super.validate();
+
+    if (!rotation.isFinite) {
+      throw ArgumentError.value(rotation, "rotation", "must be finite");
+    }
+
+    // An empty label cannot be parsed back: `text_child` is rejected when it is
+    // blank, so "no label" has to be null.
+    if (textChild != null && textChild!.trim().isEmpty) {
+      throw ArgumentError.value(
+        textChild,
+        "textChild",
+        "must be null or a non-blank string",
+      );
+    }
+  }
 
   factory ButtonControlUnit.fromJson(Map<String, dynamic> json) {
     return ButtonControlUnit(
@@ -550,8 +628,8 @@ String? _readOptionalString(Map<String, dynamic> json, String field) {
     throw FormatException('"$field" must be a string, got ${raw.runtimeType}.');
   }
 
-  if (raw.isEmpty) {
-    throw FormatException('"$field" must not be empty.');
+  if (raw.trim().isEmpty) {
+    throw FormatException('"$field" must not be blank.');
   }
 
   return raw;

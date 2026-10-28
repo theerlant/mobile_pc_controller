@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_client/main.dart';
 import 'package:mobile_client/screens/home_screen/client_discovery_section/client_discovery_list.dart';
 import 'package:mobile_client/screens/home_screen/client_discovery_section/pairing_code_dialog.dart';
-import 'package:mobile_client/services/server/server.dart';
+import 'package:mobile_client/services/server.dart';
 
 void main() {
-  testWidgets('list shows discovered desktops and pairs on tap', (tester) async {
+  testWidgets('list shows discovered desktops and pairs on tap', (
+    tester,
+  ) async {
     late final Server server;
     late final UdpSocket desktop;
 
@@ -25,9 +27,7 @@ void main() {
     await tester.pumpWidget(
       AppRootProvider(
         server: server,
-        child: const MaterialApp(
-          home: Scaffold(body: ClientDiscoveryList()),
-        ),
+        child: const MaterialApp(home: Scaffold(body: ClientDiscoveryList())),
       ),
     );
 

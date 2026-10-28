@@ -8,7 +8,7 @@ import 'package:core/network_packet/packets/id_conflict_packet.dart';
 import 'package:core/udp/udp_socket.dart';
 import 'package:desktop_client/services/client/client.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_client/services/server/server.dart';
+import 'package:mobile_client/services/server.dart';
 
 /// End-to-end flow tests over real UDP loopback sockets with the real
 /// [Client] (desktop) and [Server] (mobile) classes.
@@ -39,15 +39,25 @@ ControllerState _stateFor(int i) => ControllerState(
 );
 
 /// Throws [TimeoutException] when [future] does not complete in time.
-Future<T> _must<T>(Future<T> future, String what) =>
-    future.timeout(const Duration(seconds: 5), onTimeout: () => throw TimeoutException('timed out waiting for $what'));
+Future<T> _must<T>(Future<T> future, String what) => future.timeout(
+  const Duration(seconds: 5),
+  onTimeout: () => throw TimeoutException('timed out waiting for $what'),
+);
 
 /// Creates a directly-connected pair (loopback, no broadcast round-trip).
 /// The client auto-verifies with the real pairing code unless [accept] is
 /// false (then it denies).
 Future<(Client, Server)> _connectedPair({required bool accept}) async {
-  final client = await Client.create(port: 0, deviceId: 111, deviceName: 'test-pc');
-  final server = await Server.create(port: 0, deviceId: 222, deviceName: 'test-phone');
+  final client = await Client.create(
+    port: 0,
+    deviceId: 111,
+    deviceName: 'test-pc',
+  );
+  final server = await Server.create(
+    port: 0,
+    deviceId: 222,
+    deviceName: 'test-phone',
+  );
   try {
     client.onPendingConnection = (_) {
       if (accept) {
@@ -60,7 +70,8 @@ Future<(Client, Server)> _connectedPair({required bool accept}) async {
     final clientDone = Completer<void>();
     server.onConnected = (_) => serverDone.complete();
     client.onConnected = (_) => clientDone.complete();
-    server.onConnectionDenied = () => serverDone.completeError(StateError('denied'));
+    server.onConnectionDenied = () =>
+        serverDone.completeError(StateError('denied'));
 
     expect(
       server.connect(
@@ -73,10 +84,16 @@ Future<(Client, Server)> _connectedPair({required bool accept}) async {
     );
 
     if (accept) {
-      await _must(Future.wait([serverDone.future, clientDone.future]), 'connect handshake');
+      await _must(
+        Future.wait([serverDone.future, clientDone.future]),
+        'connect handshake',
+      );
       expect(server.isConnected, isTrue);
       expect(client.isConnected, isTrue);
-      expect(server.connectedPeer!.sessionToken, client.connectedPeer!.sessionToken);
+      expect(
+        server.connectedPeer!.sessionToken,
+        client.connectedPeer!.sessionToken,
+      );
     } else {
       await expectLater(serverDone.future, throwsStateError);
       expect(server.isConnected, isFalse);
@@ -92,40 +109,47 @@ Future<(Client, Server)> _connectedPair({required bool accept}) async {
 
 void main() {
   group('broadcast discovery', () {
-    test('server discovers client broadcast and prunes it when stale', () async {
-      final client = await Client.create(port: 0, deviceId: 111, deviceName: 'test-pc');
-      final server = await Server.create(
-        port: 0,
-        deviceId: 222,
-        discoveryTimeout: const Duration(seconds: 1),
-      );
-      try {
-        final found = Completer<DiscoveredPeer>();
-        server.onDiscovered = (peer) {
-          if (!found.isCompleted) found.complete(peer);
-        };
-        // Repeat: broadcast is UDP, one datagram may drop even on loopback.
-        client.startBroadcasting(
-          interval: const Duration(milliseconds: 200),
-          targetPort: server.port,
+    test(
+      'server discovers client broadcast and prunes it when stale',
+      () async {
+        final client = await Client.create(
+          port: 0,
+          deviceId: 111,
+          deviceName: 'test-pc',
         );
+        final server = await Server.create(
+          port: 0,
+          deviceId: 222,
+          discoveryTimeout: const Duration(seconds: 1),
+        );
+        try {
+          final found = Completer<DiscoveredPeer>();
+          server.onDiscovered = (peer) {
+            if (!found.isCompleted) found.complete(peer);
+          };
+          // Repeat: broadcast is UDP, one datagram may drop even on loopback.
+          client.startBroadcasting(
+            interval: const Duration(milliseconds: 200),
+            targetPort: server.port,
+          );
 
-        final peer = await _must(found.future, 'broadcast discovery');
-        expect(peer.deviceId, client.deviceId);
-        expect(peer.deviceName, client.deviceName);
-        expect(server.peerById(client.deviceId), isNotNull);
+          final peer = await _must(found.future, 'broadcast discovery');
+          expect(peer.deviceId, client.deviceId);
+          expect(peer.deviceName, client.deviceName);
+          expect(server.peerById(client.deviceId), isNotNull);
 
-        // Stale prune: stop broadcasts, entry must expire -> onLost.
-        final lost = Completer<int>();
-        server.onLost = lost.complete;
-        client.stopBroadcasting();
-        expect(await _must(lost.future, 'stale prune'), client.deviceId);
-        expect(server.peerById(client.deviceId), isNull);
-      } finally {
-        client.dispose();
-        server.dispose();
-      }
-    });
+          // Stale prune: stop broadcasts, entry must expire -> onLost.
+          final lost = Completer<int>();
+          server.onLost = lost.complete;
+          client.stopBroadcasting();
+          expect(await _must(lost.future, 'stale prune'), client.deviceId);
+          expect(server.peerById(client.deviceId), isNull);
+        } finally {
+          client.dispose();
+          server.dispose();
+        }
+      },
+    );
   });
 
   group('connect establishment', () {
@@ -151,8 +175,16 @@ void main() {
     });
 
     test('wrong codes exhaust the attempt budget without a session', () async {
-      final client = await Client.create(port: 0, deviceId: 111, deviceName: 'test-pc');
-      final server = await Server.create(port: 0, deviceId: 222, deviceName: 'test-phone');
+      final client = await Client.create(
+        port: 0,
+        deviceId: 111,
+        deviceName: 'test-pc',
+      );
+      final server = await Server.create(
+        port: 0,
+        deviceId: 222,
+        deviceName: 'test-phone',
+      );
       try {
         final pending = Completer<void>();
         client.onPendingConnection = (_) {
@@ -321,38 +353,44 @@ void main() {
   });
 
   group('heartbeat liveness', () {
-    test('heartbeats hold the session; silence triggers the watchdog', () async {
-      final client = await Client.create(
-        port: 0,
-        deviceId: 111,
-        heartbeatTimeout: const Duration(seconds: 1),
-      );
-      final server = await Server.create(port: 0, deviceId: 222);
-      try {
-        final (connectedClient, connectedServer) = await _connectedPairHack(client, server);
-        expect(connectedClient, isTrue);
-        expect(connectedServer, isTrue);
+    test(
+      'heartbeats hold the session; silence triggers the watchdog',
+      () async {
+        final client = await Client.create(
+          port: 0,
+          deviceId: 111,
+          heartbeatTimeout: const Duration(seconds: 1),
+        );
+        final server = await Server.create(port: 0, deviceId: 222);
+        try {
+          final (connectedClient, connectedServer) = await _connectedPairHack(
+            client,
+            server,
+          );
+          expect(connectedClient, isTrue);
+          expect(connectedServer, isTrue);
 
-        // Heartbeats alone (no data) keep the client watchdog fed.
-        var dropped = false;
-        client.onDisconnected = () => dropped = true;
-        server.heartbeatInterval = const Duration(milliseconds: 100);
-        server.startHeartbeat();
-        await Future.delayed(const Duration(milliseconds: 2500));
-        expect(dropped, isFalse);
-        expect(client.isConnected, isTrue);
+          // Heartbeats alone (no data) keep the client watchdog fed.
+          var dropped = false;
+          client.onDisconnected = () => dropped = true;
+          server.heartbeatInterval = const Duration(milliseconds: 100);
+          server.startHeartbeat();
+          await Future.delayed(const Duration(milliseconds: 2500));
+          expect(dropped, isFalse);
+          expect(client.isConnected, isTrue);
 
-        // Silence past heartbeatTimeout -> watchdog drops the peer.
-        final dead = Completer<void>();
-        client.onDisconnected = dead.complete;
-        server.stopHeartbeat();
-        await _must(dead.future, 'watchdog timeout');
-        expect(client.isConnected, isFalse);
-      } finally {
-        client.dispose();
-        server.dispose();
-      }
-    });
+          // Silence past heartbeatTimeout -> watchdog drops the peer.
+          final dead = Completer<void>();
+          client.onDisconnected = dead.complete;
+          server.stopHeartbeat();
+          await _must(dead.future, 'watchdog timeout');
+          expect(client.isConnected, isFalse);
+        } finally {
+          client.dispose();
+          server.dispose();
+        }
+      },
+    );
   });
 
   group('disconnect', () {
@@ -409,6 +447,9 @@ Future<(bool, bool)> _connectedPairHack(Client client, Server server) async {
     targetDeviceId: client.deviceId,
     targetDeviceName: client.deviceName,
   );
-  await _must(Future.wait([serverDone.future, clientDone.future]), 'connect handshake');
+  await _must(
+    Future.wait([serverDone.future, clientDone.future]),
+    'connect handshake',
+  );
   return (client.isConnected, server.isConnected);
 }

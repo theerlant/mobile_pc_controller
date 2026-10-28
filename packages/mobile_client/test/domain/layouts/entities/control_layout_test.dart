@@ -1,10 +1,11 @@
+import 'package:core/controller_state/control_target.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_client/components/control_icon_data.dart';
-import 'package:mobile_client/data/layouts/control_exception.dart';
-import 'package:mobile_client/data/layouts/control_icon.dart';
-import 'package:mobile_client/data/layouts/control_layout.dart';
-import 'package:mobile_client/data/layouts/control_unit.dart';
+import 'package:mobile_client/domain/layouts/entities/control_exception.dart';
+import 'package:mobile_client/domain/layouts/entities/control_icon.dart';
+import 'package:mobile_client/domain/layouts/entities/control_layout.dart';
+import 'package:mobile_client/domain/layouts/entities/control_unit.dart';
 
 Map<String, dynamic> _layoutJson() => {
   "schema_version": 1,
@@ -12,7 +13,6 @@ Map<String, dynamic> _layoutJson() => {
   "icon": "game_controller",
   "name": "Test Layout",
   "author": "tester",
-  "canvas": {"width": 1920.0, "height": 1080.0},
   "controls": [
     {
       "id": "stick_left",
@@ -96,7 +96,7 @@ Map<String, dynamic> _controlAt(Map<String, dynamic> json, int index) =>
     _controlsOf(json)[index] as Map<String, dynamic>;
 
 Matcher _parseFailure({int? index}) {
-  final matcher = isA<LayoutParseException>();
+  final matcher = isA<IncompleteLayoutException>();
 
   if (index == null) return throwsA(matcher);
 
@@ -115,11 +115,9 @@ void main() {
       final layout = ControlLayout.fromJson(_layoutJson());
 
       expect(layout.controls, hasLength(5));
-      expect(layout.schemaVersion, ControlLayout.currentSchemaVersion);
       expect(layout.id, "test_layout");
       expect(layout.icon, ControlIcon.gameController);
       expect(layout.customIconPath, isNull);
-      expect(layout.canvas, const ControlCanvas());
       expect(layout.toJson(), _layoutJson());
       expect(ControlLayout.fromJson(layout.toJson()).toJson(), layout.toJson());
     });
@@ -156,31 +154,11 @@ void main() {
       );
     });
 
-    test('defaults a missing canvas to 1920x1080', () {
-      final json = _layoutJson();
-      json.remove("canvas");
-
-      final layout = ControlLayout.fromJson(json);
-
-      expect(layout.canvas.width, ControlCanvas.defaultWidth);
-      expect(layout.canvas.height, ControlCanvas.defaultHeight);
-    });
-
-    test('round-trips a non-default canvas', () {
-      final json = _layoutJson();
-      json["canvas"] = {"width": 1280.0, "height": 720.0};
-
-      final layout = ControlLayout.fromJson(json);
-
-      expect(layout.canvas.aspectRatio, closeTo(16 / 9, 1e-9));
-      expect(layout.toJson()["canvas"], {"width": 1280.0, "height": 720.0});
-    });
-
     test('throws when controls is not a List', () {
       final json = _layoutJson();
       json["controls"] = "nope";
 
-      expect(() => ControlLayout.fromJson(json), throwsArgumentError);
+      expect(() => ControlLayout.fromJson(json), throwsFormatException);
     });
   });
 
@@ -206,6 +184,40 @@ void main() {
       expect(() => ControlLayout.fromJson(json), throwsFormatException);
     });
 
+    test('rejects a layout id that is not file-name safe', () {
+      for (final id in ["../escape", "a/b", "a b", "", "x" * 65]) {
+        final json = _layoutJson();
+        json["id"] = id;
+
+        expect(
+          () => ControlLayout.fromJson(json),
+          throwsFormatException,
+          reason: 'id "$id"',
+        );
+      }
+    });
+
+    test('rejects a blank layout name', () {
+      final json = _layoutJson();
+      json["name"] = "   ";
+
+      expect(() => ControlLayout.fromJson(json), throwsFormatException);
+    });
+
+    test('rejects a blank layout author', () {
+      final json = _layoutJson();
+      json["author"] = "";
+
+      expect(() => ControlLayout.fromJson(json), throwsFormatException);
+    });
+
+    test('rejects a blank custom icon path', () {
+      final json = _customIconLayoutJson();
+      json["custom_icon_path"] = "   ";
+
+      expect(() => ControlLayout.fromJson(json), throwsFormatException);
+    });
+
     test('rejects a layout with both icon fields set', () {
       final json = _layoutJson();
       json["custom_icon_path"] = "assets/icons/custom.png";
@@ -223,20 +235,6 @@ void main() {
     test('rejects an icon outside the catalog', () {
       final json = _layoutJson();
       json["icon"] = "racing_helmet";
-
-      expect(() => ControlLayout.fromJson(json), throwsFormatException);
-    });
-
-    test('rejects a non-object canvas', () {
-      final json = _layoutJson();
-      json["canvas"] = "1920x1080";
-
-      expect(() => ControlLayout.fromJson(json), throwsFormatException);
-    });
-
-    test('rejects a non-positive canvas size', () {
-      final json = _layoutJson();
-      json["canvas"] = {"width": 0, "height": 1080};
 
       expect(() => ControlLayout.fromJson(json), throwsFormatException);
     });
@@ -300,6 +298,20 @@ void main() {
       expect(() => ControlLayout.fromJson(json), _parseFailure(index: 3));
     });
 
+    test('reports a blank button label', () {
+      final json = _layoutJson();
+      _controlAt(json, 3)["text_child"] = "   ";
+
+      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 3));
+    });
+
+    test('reports a blank control id', () {
+      final json = _layoutJson();
+      _controlAt(json, 0)["id"] = " ";
+
+      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 0));
+    });
+
     test('reports a control without an id', () {
       final json = _layoutJson();
       _controlAt(json, 0).remove("id");
@@ -314,8 +326,8 @@ void main() {
 
       try {
         ControlLayout.fromJson(json);
-        fail("expected a LayoutParseException");
-      } on LayoutParseException catch (e) {
+        fail("expected an IncompleteLayoutException");
+      } on IncompleteLayoutException catch (e) {
         expect(e.failedControls.single.index, 5);
         expect(e.failedControls.single.reason, contains("duplicate"));
         expect(e.failedControls.single.reason, contains("stick_left"));
@@ -352,8 +364,8 @@ void main() {
 
       try {
         ControlLayout.fromJson(json);
-        fail("expected a LayoutParseException");
-      } on LayoutParseException catch (e) {
+        fail("expected an IncompleteLayoutException");
+      } on IncompleteLayoutException catch (e) {
         expect(e.failedControls.map((failure) => failure.index), [5, 6]);
         expect(e.toString(), contains("[5]"));
         expect(e.toString(), contains("[6]"));
@@ -386,6 +398,151 @@ void main() {
     });
   });
 
+  group('ControlLayout authoring', () {
+    ControlLayout parsed() => ControlLayout.fromJson(_layoutJson());
+
+    test('rejects a blank name', () {
+      expect(
+        () => ControlLayout(
+          id: "layout",
+          icon: ControlIcon.car,
+          name: "   ",
+          author: "tester",
+          controls: const [],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects a blank author', () {
+      expect(
+        () => ControlLayout(
+          id: "layout",
+          icon: ControlIcon.car,
+          name: "Layout",
+          author: " ",
+          controls: const [],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects an id that is not file-name safe', () {
+      expect(() => parsed().copyWith(id: "../escape"), throwsArgumentError);
+    });
+
+    test('rejects both or neither icon', () {
+      expect(
+        () => ControlLayout(
+          id: "layout",
+          name: "Layout",
+          author: "tester",
+          controls: const [],
+        ),
+        throwsArgumentError,
+      );
+
+      expect(
+        () => ControlLayout(
+          id: "layout",
+          icon: ControlIcon.car,
+          customIconPath: "assets/icons/custom.png",
+          name: "Layout",
+          author: "tester",
+          controls: const [],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects duplicate control ids', () {
+      final controls = parsed().controls;
+
+      expect(
+        () => ControlLayout(
+          id: "layout",
+          icon: ControlIcon.car,
+          name: "Layout",
+          author: "tester",
+          controls: [controls.first, controls.first],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects a blank button label', () {
+      final button = ButtonControlUnit(
+        id: "button",
+        dimension: 0.1,
+        rotation: 0,
+        targetButton: const XInputButtonTarget(XInputButton.a),
+        toggleMode: false,
+        textChild: "   ",
+        xOffset: 0.5,
+        yOffset: 0.5,
+      );
+
+      expect(
+        () => ControlLayout(
+          id: "layout",
+          icon: ControlIcon.car,
+          name: "Layout",
+          author: "tester",
+          controls: [button],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('trims the name and author', () {
+      final layout = ControlLayout(
+        id: "layout",
+        icon: ControlIcon.car,
+        name: "  Layout  ",
+        author: " tester ",
+        controls: const [],
+      );
+
+      expect(layout.name, "Layout");
+      expect(layout.author, "tester");
+    });
+
+    test('copyWith switches between catalog and custom icons', () {
+      final withCustom = parsed().withCustomIcon("assets/icons/custom.png");
+
+      expect(withCustom.icon, isNull);
+      expect(withCustom.customIconPath, "assets/icons/custom.png");
+
+      final backToCatalog = withCustom.withCatalogIcon(ControlIcon.trophy);
+
+      expect(backToCatalog.icon, ControlIcon.trophy);
+      expect(backToCatalog.customIconPath, isNull);
+      expect(backToCatalog.toJson(), containsPair("icon", "trophy"));
+      expect(backToCatalog.toJson(), isNot(contains("custom_icon_path")));
+    });
+
+    test('copyWith preserves the icon pair and replaces the name', () {
+      final custom = parsed().withCustomIcon("assets/icons/custom.png");
+      final renamed = custom.copyWith(name: "Renamed");
+
+      expect(renamed.icon, isNull);
+      expect(renamed.customIconPath, "assets/icons/custom.png");
+      expect(renamed.name, "Renamed");
+      expect(renamed.id, custom.id);
+    });
+
+    test('copyWith keeps the controls list unmodifiable', () {
+      final copy = parsed().copyWith(name: "Renamed");
+
+      expect(copy.name, "Renamed");
+      expect(copy.controls, hasLength(5));
+      expect(
+        () => copy.controls.add(copy.controls.first),
+        throwsUnsupportedError,
+      );
+    });
+  });
+
   group('ControlLayout equality', () {
     test('two parses of the same JSON are equal', () {
       final first = ControlLayout.fromJson(_layoutJson());
@@ -408,16 +565,6 @@ void main() {
     test('layouts with a different control are not equal', () {
       final json = _layoutJson();
       _controlAt(json, 0)["dimension"] = 0.3;
-
-      expect(
-        ControlLayout.fromJson(_layoutJson()),
-        isNot(ControlLayout.fromJson(json)),
-      );
-    });
-
-    test('layouts with a different canvas are not equal', () {
-      final json = _layoutJson();
-      json["canvas"] = {"width": 1280.0, "height": 720.0};
 
       expect(
         ControlLayout.fromJson(_layoutJson()),
@@ -505,12 +652,25 @@ void main() {
   group('PedalOrientation', () {
     test('parses every known value', () {
       for (final orientation in PedalOrientation.values) {
-        expect(PedalOrientation.fromString(orientation.value), orientation);
+        expect(PedalOrientation.fromJson(orientation.jsonName), orientation);
       }
     });
 
-    test('throws on an unknown value', () {
-      expect(() => PedalOrientation.fromString("sideways"), throwsStateError);
+    test('throws on an unknown or non-string value', () {
+      expect(
+        () => PedalOrientation.fromJson("sideways"),
+        throwsFormatException,
+      );
+      expect(() => PedalOrientation.fromJson(null), throwsFormatException);
+      expect(() => PedalOrientation.fromJson(1), throwsFormatException);
+    });
+
+    test('JSON names are unique', () {
+      final names = PedalOrientation.values.map(
+        (orientation) => orientation.jsonName,
+      );
+
+      expect(names.toSet(), hasLength(PedalOrientation.values.length));
     });
   });
 }

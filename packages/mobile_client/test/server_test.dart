@@ -10,7 +10,7 @@ import 'package:core/network_packet/packets/ping_packets.dart';
 import 'package:core/udp/udp_socket.dart';
 import 'package:core/utils/pairing.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_client/services/server/server.dart';
+import 'package:mobile_client/services/server.dart';
 
 Future<T> _must<T>(Future<T> future, String what) => future.timeout(
   const Duration(seconds: 5),
@@ -29,73 +29,75 @@ Future<void> _outcomeOf(Server server, PairingOutcome expected) async {
 }
 
 void main() {
-  test('Plan-C connect sends decodable code and completes on valid proof',
-      () async {
-    final server = await Server.create(
-      port: 0,
-      deviceName: 'Test Phone',
-      ackTimeout: const Duration(seconds: 30),
-    );
-    addTearDown(server.dispose);
+  test(
+    'Plan-C connect sends decodable code and completes on valid proof',
+    () async {
+      final server = await Server.create(
+        port: 0,
+        deviceName: 'Test Phone',
+        ackTimeout: const Duration(seconds: 30),
+      );
+      addTearDown(server.dispose);
 
-    // Fake desktop side.
-    final desktop = await UdpSocket.create(0);
-    addTearDown(desktop.dispose);
-    final requestCompleter = Completer<ConnectRequestPacket>();
-    desktop.listen((buffer) {
-      final p = buffer.packet;
-      if (p is ConnectRequestPacket && !requestCompleter.isCompleted) {
-        requestCompleter.complete(p);
-      }
-    });
+      // Fake desktop side.
+      final desktop = await UdpSocket.create(0);
+      addTearDown(desktop.dispose);
+      final requestCompleter = Completer<ConnectRequestPacket>();
+      desktop.listen((buffer) {
+        final p = buffer.packet;
+        if (p is ConnectRequestPacket && !requestCompleter.isCompleted) {
+          requestCompleter.complete(p);
+        }
+      });
 
-    expect(
-      server.connect(
-        address: InternetAddress.loopbackIPv4,
-        port: desktop.port,
-        targetDeviceId: 999,
-        targetDeviceName: 'Test PC',
-      ),
-      isTrue,
-    );
-    expect(server.hasPendingConnection, isTrue);
-    final code = server.pendingPairingCode;
-    expect(code, isNotNull);
-    expect(isValidPairingCodeFormat(code!), isTrue);
+      expect(
+        server.connect(
+          address: InternetAddress.loopbackIPv4,
+          port: desktop.port,
+          targetDeviceId: 999,
+          targetDeviceName: 'Test PC',
+        ),
+        isTrue,
+      );
+      expect(server.hasPendingConnection, isTrue);
+      final code = server.pendingPairingCode;
+      expect(code, isNotNull);
+      expect(isValidPairingCodeFormat(code!), isTrue);
 
-    // The request on the wire decodes (via the shared resolver) to the
-    // same code the phone screen shows: what the PC will display.
-    final request = await _must(requestCompleter.future, 'connect request');
-    expect(request.targetId, 999);
-    final resolved = resolveNetworkPacket(request.toBuffer());
-    expect(resolved, isA<ConnectRequestPacket>());
-    expect((resolved as ConnectRequestPacket).compareCode, code);
+      // The request on the wire decodes (via the shared resolver) to the
+      // same code the phone screen shows: what the PC will display.
+      final request = await _must(requestCompleter.future, 'connect request');
+      expect(request.targetId, 999);
+      final resolved = resolveNetworkPacket(request.toBuffer());
+      expect(resolved, isA<ConnectRequestPacket>());
+      expect((resolved as ConnectRequestPacket).compareCode, code);
 
-    // Desktop taps Match: same hash proof the mobile verifies.
-    final connectedCompleter = Completer<void>();
-    server.onConnected = (_) {
-      if (!connectedCompleter.isCompleted) connectedCompleter.complete();
-    };
-    desktop.send(
-      ConnectAcknowledgePacket.verify(
-        requestId: request.requestId,
-        codeHash: pairingCodeHash(code, request.requestId),
-      ),
-      targetAddress: InternetAddress.loopbackIPv4,
-      targetPort: server.port,
-    );
-    // The mobile answers Final(accept) and connects. (The Final goes to
-    // the desktop socket; the server's own state is what we assert.)
-    await _must(connectedCompleter.future, 'session established');
-    expect(server.isConnected, isTrue);
-    expect(server.hasPendingConnection, isFalse);
-    expect(server.connectedPeer?.deviceName, 'Test PC');
-    expect(server.lastOutcome, PairingOutcome.connected);
+      // Desktop taps Match: same hash proof the mobile verifies.
+      final connectedCompleter = Completer<void>();
+      server.onConnected = (_) {
+        if (!connectedCompleter.isCompleted) connectedCompleter.complete();
+      };
+      desktop.send(
+        ConnectAcknowledgePacket.verify(
+          requestId: request.requestId,
+          codeHash: pairingCodeHash(code, request.requestId),
+        ),
+        targetAddress: InternetAddress.loopbackIPv4,
+        targetPort: server.port,
+      );
+      // The mobile answers Final(accept) and connects. (The Final goes to
+      // the desktop socket; the server's own state is what we assert.)
+      await _must(connectedCompleter.future, 'session established');
+      expect(server.isConnected, isTrue);
+      expect(server.hasPendingConnection, isFalse);
+      expect(server.connectedPeer?.deviceName, 'Test PC');
+      expect(server.lastOutcome, PairingOutcome.connected);
 
-    // Disconnect tears down locally.
-    expect(server.disconnect(), isTrue);
-    expect(server.isConnected, isFalse);
-  });
+      // Disconnect tears down locally.
+      expect(server.disconnect(), isTrue);
+      expect(server.isConnected, isFalse);
+    },
+  );
 
   test('desktop deny surfaces onConnectionDenied', () async {
     final server = await Server.create(port: 0, deviceName: 'Test Phone');
@@ -296,7 +298,10 @@ void main() {
     desktop.send(
       ConnectAcknowledgePacket.verify(
         requestId: request.requestId,
-        codeHash: pairingCodeHash(server.pendingPairingCode!, request.requestId),
+        codeHash: pairingCodeHash(
+          server.pendingPairingCode!,
+          request.requestId,
+        ),
       ),
       targetAddress: InternetAddress.loopbackIPv4,
       targetPort: server.port,
@@ -341,87 +346,92 @@ void main() {
     expect(server.lastRttUs, settled);
   });
 
-  test('setRateHz negotiates, throttles sends, and rejects bad rates',
-      () async {
-    final server = await Server.create(port: 0, deviceName: 'Test Phone');
-    addTearDown(server.dispose);
-    final desktop = await UdpSocket.create(0);
-    addTearDown(desktop.dispose);
+  test(
+    'setRateHz negotiates, throttles sends, and rejects bad rates',
+    () async {
+      final server = await Server.create(port: 0, deviceName: 'Test Phone');
+      addTearDown(server.dispose);
+      final desktop = await UdpSocket.create(0);
+      addTearDown(desktop.dispose);
 
-    // Unsupported rates never hit the wire.
-    expect(server.setRateHz(240), isFalse);
-    // Nothing to negotiate while disconnected.
-    expect(server.setRateHz(120), isFalse);
+      // Unsupported rates never hit the wire.
+      expect(server.setRateHz(240), isFalse);
+      // Nothing to negotiate while disconnected.
+      expect(server.setRateHz(120), isFalse);
 
-    final requestCompleter = Completer<ConnectRequestPacket>();
-    final configCompleter = Completer<ConfigPacket>();
-    desktop.listen((buffer) {
-      final p = buffer.packet;
-      if (p is ConnectRequestPacket && !requestCompleter.isCompleted) {
-        requestCompleter.complete(p);
-      } else if (p is ConfigPacket && !configCompleter.isCompleted) {
-        configCompleter.complete(p);
-      } else if (p is PingPacket) {
-        desktop.send(
-          PongPacket(
-            p.sessionToken,
-            p.pingId,
-            p.tSendUs,
-            DateTime.now().microsecondsSinceEpoch,
+      final requestCompleter = Completer<ConnectRequestPacket>();
+      final configCompleter = Completer<ConfigPacket>();
+      desktop.listen((buffer) {
+        final p = buffer.packet;
+        if (p is ConnectRequestPacket && !requestCompleter.isCompleted) {
+          requestCompleter.complete(p);
+        } else if (p is ConfigPacket && !configCompleter.isCompleted) {
+          configCompleter.complete(p);
+        } else if (p is PingPacket) {
+          desktop.send(
+            PongPacket(
+              p.sessionToken,
+              p.pingId,
+              p.tSendUs,
+              DateTime.now().microsecondsSinceEpoch,
+            ),
+            targetAddress: InternetAddress.loopbackIPv4,
+            targetPort: server.port,
+          );
+        }
+      });
+
+      expect(
+        server.connect(
+          address: InternetAddress.loopbackIPv4,
+          port: desktop.port,
+          targetDeviceId: 999,
+        ),
+        isTrue,
+      );
+      final request = await _must(requestCompleter.future, 'connect request');
+      final connectedCompleter = Completer<void>();
+      server.onConnected = (_) {
+        if (!connectedCompleter.isCompleted) connectedCompleter.complete();
+      };
+      desktop.send(
+        ConnectAcknowledgePacket.verify(
+          requestId: request.requestId,
+          codeHash: pairingCodeHash(
+            server.pendingPairingCode!,
+            request.requestId,
           ),
-          targetAddress: InternetAddress.loopbackIPv4,
-          targetPort: server.port,
-        );
-      }
-    });
+        ),
+        targetAddress: InternetAddress.loopbackIPv4,
+        targetPort: server.port,
+      );
+      await _must(connectedCompleter.future, 'session established');
+      expect(server.rateHz, 60);
 
-    expect(
-      server.connect(
-        address: InternetAddress.loopbackIPv4,
-        port: desktop.port,
-        targetDeviceId: 999,
-      ),
-      isTrue,
-    );
-    final request = await _must(requestCompleter.future, 'connect request');
-    final connectedCompleter = Completer<void>();
-    server.onConnected = (_) {
-      if (!connectedCompleter.isCompleted) connectedCompleter.complete();
-    };
-    desktop.send(
-      ConnectAcknowledgePacket.verify(
-        requestId: request.requestId,
-        codeHash: pairingCodeHash(server.pendingPairingCode!, request.requestId),
-      ),
-      targetAddress: InternetAddress.loopbackIPv4,
-      targetPort: server.port,
-    );
-    await _must(connectedCompleter.future, 'session established');
-    expect(server.rateHz, 60);
+      // At 60Hz back-to-back sends throttle: first passes, second drops.
+      expect(server.sendState(ControllerState.neutral), isTrue);
+      expect(server.sendState(ControllerState.neutral), isFalse);
 
-    // At 60Hz back-to-back sends throttle: first passes, second drops.
-    expect(server.sendState(ControllerState.neutral), isTrue);
-    expect(server.sendState(ControllerState.neutral), isFalse);
+      final rateCompleter = Completer<int>();
+      server.onRateChanged = (rate) {
+        if (!rateCompleter.isCompleted) rateCompleter.complete(rate);
+      };
+      expect(server.setRateHz(120), isTrue);
+      expect(server.hasPendingConfig, isTrue);
+      // Second proposal while one is outstanding is refused.
+      expect(server.setRateHz(90), isFalse);
 
-    final rateCompleter = Completer<int>();
-    server.onRateChanged = (rate) {
-      if (!rateCompleter.isCompleted) rateCompleter.complete(rate);
-    };
-    expect(server.setRateHz(120), isTrue);
-    expect(server.hasPendingConfig, isTrue);
-    // Second proposal while one is outstanding is refused.
-    expect(server.setRateHz(90), isFalse);
-
-    final config = await _must(configCompleter.future, 'config proposal');
-    expect(config.sessionToken, request.sessionToken);
-    expect(config.rateHz, 120);
-    desktop.send(
-      ConfigAckPacket(config.requestId, config.rateHz, true),
-      targetAddress: InternetAddress.loopbackIPv4,
-      targetPort: server.port,
-    );
-    expect(await _must(rateCompleter.future, 'rate confirmed'), 120);
-    expect(server.rateHz, 120);
-    expect(server.hasPendingConfig, isFalse);
-  });
+      final config = await _must(configCompleter.future, 'config proposal');
+      expect(config.sessionToken, request.sessionToken);
+      expect(config.rateHz, 120);
+      desktop.send(
+        ConfigAckPacket(config.requestId, config.rateHz, true),
+        targetAddress: InternetAddress.loopbackIPv4,
+        targetPort: server.port,
+      );
+      expect(await _must(rateCompleter.future, 'rate confirmed'), 120);
+      expect(server.rateHz, 120);
+      expect(server.hasPendingConfig, isFalse);
+    },
+  );
 }
