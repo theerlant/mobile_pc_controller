@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_client/data/layouts/layouts_builtin_source.dart';
 import 'package:mobile_client/data/layouts/layouts_repository_impl.dart';
 import 'package:mobile_client/domain/layouts/entities/control_exception.dart';
 import 'package:mobile_client/domain/layouts/entities/control_icon.dart';
@@ -17,6 +18,9 @@ const _defaultLayoutKey = "default_control_id";
 void main() {
   late Directory documents;
   late LayoutsRepositoryImpl repository;
+
+  /// Fresh built-in layouts, in catalog order.
+  List<ControlLayout> builtins() => LayoutsBuiltinSource.get();
 
   ControlLayout layout(String id, {String name = "Layout"}) => ControlLayout(
     id: id,
@@ -52,13 +56,13 @@ void main() {
   });
 
   group('getAllLayouts', () {
-    test('returns saved layouts', () async {
+    test('returns built-in layouts and saved layouts', () async {
       final saved = layout("abc", name: "My Layout");
       await repository.saveLayout(saved);
 
       final result = await repository.getAllLayouts();
 
-      expect(result.layouts, [saved]);
+      expect(result.layouts, [...builtins(), saved]);
       expect(result.corruptLayouts, isEmpty);
     });
 
@@ -79,7 +83,7 @@ void main() {
 
       final result = await repository.getAllLayouts();
 
-      expect(result.layouts, isEmpty);
+      expect(result.layouts, builtins());
       expect(result.corruptLayouts, hasLength(1));
       expect(result.corruptLayouts.single.filePath, layoutFile("broken").path);
       expect(result.corruptLayouts.single.cause, isA<FormatException>());
@@ -101,7 +105,7 @@ void main() {
 
       final result = await repository.getAllLayouts();
 
-      expect(result.layouts, isEmpty);
+      expect(result.layouts, builtins());
       expect(result.corruptLayouts.single.id, "abc");
       expect(
         result.corruptLayouts.single.cause.toString(),
@@ -144,7 +148,7 @@ void main() {
       final result = await repository.getAllLayouts();
       final files = layoutDir().listSync().map((entity) => entity.path);
 
-      expect(result.layouts.single.name, "Second");
+      expect(result.layouts, [...builtins(), layout("abc", name: "Second")]);
       expect(files.toList(), [layoutFile("abc").path]);
     });
   });
@@ -179,7 +183,7 @@ void main() {
       await repository.deleteLayout(layout("abc"));
 
       expect(await layoutFile("abc").exists(), isFalse);
-      expect(await repository.getAllValidLayouts(), isEmpty);
+      expect(await repository.getAllValidLayouts(), builtins());
     });
 
     test('is a no-op for a missing document', () async {
@@ -220,6 +224,14 @@ void main() {
 
       expect(await repository.getDefaultLayout(), isNull);
       expect(await defaultPreference(), isNull);
+    });
+
+    test('returns a built-in layout that has no document', () async {
+      final builtin = LayoutsBuiltinSource.get().first;
+      await repository.setDefaultLayout(builtin);
+
+      expect((await repository.getDefaultLayout())?.id, builtin.id);
+      expect(await defaultPreference(), builtin.id);
     });
   });
 }

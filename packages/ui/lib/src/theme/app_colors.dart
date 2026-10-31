@@ -26,21 +26,14 @@ abstract final class AppColors {
   static const Color surfaceBrighter = Color.fromARGB(255, 12, 45, 48);
 
   /// Borders and dividers on dark surfaces.
-  ///
-  /// Written as hex for readability; identical to the previous
-  /// `Color.fromARGB(255, 0, 59, 63)`.
   static const Color border = Color(0xFF003B3F);
 
   /// Primary accent used in the dark [ColorScheme].
-  ///
-  /// Merge rule: desktop value wins
-  /// (`Color.fromARGB(255, 29, 98, 126)`); the old mobile value was
-  /// `Color.fromARGB(255, 177, 79, 14)`.
   static const Color primary = Color.fromARGB(255, 29, 98, 126);
 
+  static const Color primaryBrighter = Color.fromARGB(255, 51, 161, 204);
+
   /// Muted label text on dark surfaces.
-  ///
-  /// Identical to the previous `Color.fromARGB(255, 188, 217, 219)`.
   static const Color labelText = Color.fromARGB(255, 199, 226, 228);
 
   static const Color bodyText = Color.fromARGB(255, 232, 244, 245);

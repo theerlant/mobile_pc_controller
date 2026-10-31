@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mobile_client/main.dart';
+import 'package:mobile_client/app/app_services_scope.dart';
 import 'package:mobile_client/screens/home_screen/client_discovery_section/client_discovery_list.dart';
 import 'package:mobile_client/screens/home_screen/client_discovery_section/client_discovery_waiting.dart';
+import 'package:mobile_client/screens/home_screen/client_discovery_section/manual_connect_dialog.dart';
+import 'package:mobile_client/screens/home_screen/client_discovery_section/pairing_flow.dart';
 import 'package:mobile_client/screens/home_screen/home_screen_const.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
@@ -11,11 +13,7 @@ class ClientDiscoverySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final server = AppRootProvider.of(context)?.server;
-
-    if (server == null) {
-      return Center(child: BodyText.xLarge("AppRootProvider is missing!"));
-    }
+    final server = AppServicesScope.of(context).server;
 
     return Row(
       spacing: AppSpacings.paddingMedium,
@@ -40,7 +38,16 @@ class ClientDiscoverySection extends StatelessWidget {
             spacing: AppSpacings.paddingMedium,
             children: [
               OutlinedButton(
-                onPressed: () {},
+                onPressed: () async {
+                  final input = await showManualConnectDialog(context);
+                  if (input == null || !context.mounted) return;
+                  await pairManually(
+                    context,
+                    server,
+                    host: input.host,
+                    port: input.port,
+                  );
+                },
                 child: const Column(
                   spacing: AppSpacings.paddingMedium,
                   children: [

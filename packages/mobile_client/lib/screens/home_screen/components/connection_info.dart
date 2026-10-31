@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:mobile_client/main.dart';
+import 'package:mobile_client/app/app_services_scope.dart';
+import 'package:mobile_client/components/pulsing_light_dot.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
 
@@ -10,36 +11,28 @@ class DeviceConnectionContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final server = AppRootProvider.of(context)?.server;
+    final server = AppServicesScope.of(context).server;
 
-    if (server == null) {
-      return const Center(
-        child: BodyText.large(
-          "AppRootProvider is missing.",
-          color: AppColors.danger,
-        ),
-      );
-    }
+    return ListenableBuilder(
+      listenable: server,
+      builder: (context, _) {
+        final peer = server.connectedPeer;
+        final child = peer == null
+            ? const _DisconnectedNetwork()
+            : _ConnectedNetwork(
+                peerName: peer.deviceName,
+                ipAddress: peer.address.address,
+                onDisconnect: server.disconnect,
+              );
 
-    late final Widget child;
-
-    if (server.isConnected && server.connectedPeer != null) {
-      child = _ConnectedNetwork(
-        peerName: "NgisingPC",
-        ipAddress: "192.168.101.12",
-        latencyMs: 9,
-        onDisconnect: () {},
-      );
-    } else {
-      child = _DisconnectedNetwork();
-    }
-
-    return AppCard(child: child);
+        return AppCard(child: child);
+      },
+    );
   }
 }
 
 class _DisconnectedNetwork extends StatelessWidget {
-  const new({super.key});
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -68,15 +61,11 @@ class _ConnectedNetwork extends StatelessWidget {
   const new({
     required this.peerName,
     required this.ipAddress,
-    required this.latencyMs,
     required this.onDisconnect,
   });
 
   final String peerName;
   final String ipAddress;
-
-  final int latencyMs;
-
   final void Function() onDisconnect;
 
   @override
@@ -112,49 +101,26 @@ class _ConnectedNetwork extends StatelessWidget {
 
         const Spacer(),
 
-        NetworkLatency(latencyMs: latencyMs),
+        const _LiveIndicator(),
 
         const SizedBox(width: AppSpacings.paddingXLarge),
         Padding(
           padding: AppSpacings.edgeInsetsMedium,
-          child: _disconnectButton(onPressed: () {}),
+          child: _disconnectButton(onPressed: onDisconnect),
         ),
       ],
     );
   }
 }
 
-/// Display the current network health and average latency.
-class NetworkLatency extends StatelessWidget {
-  const new({super.key, required this.latencyMs});
-
-  final int latencyMs;
-
-  Widget _netIconBuilder() {
-    final IconData icon;
-    if (latencyMs < 10) {
-      icon = PhosphorIconsDuotone.wifiHigh;
-    } else if (latencyMs < 18) {
-      icon = PhosphorIconsDuotone.wifiMedium;
-    } else if (latencyMs < 30) {
-      icon = PhosphorIconsDuotone.wifiLow;
-    } else {
-      icon = PhosphorIconsDuotone.wifiNone;
-    }
-
-    return PhosphorIcon(
-      icon,
-      duotoneSecondaryOpacity: 1.0,
-      duotoneSecondaryColor: AppColors.primary,
-      color: AppColors.labelText,
-    );
-  }
+class _LiveIndicator extends StatelessWidget {
+  const new();
 
   @override
   Widget build(BuildContext context) {
     return Row(
       spacing: AppSpacings.paddingMedium,
-      children: [LabelText.item("$latencyMs MS"), _netIconBuilder()],
+      children: const [PulsingLightDot(), LabelText.item("LIVE")],
     );
   }
 }

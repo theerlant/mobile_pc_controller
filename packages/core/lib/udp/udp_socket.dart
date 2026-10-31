@@ -6,6 +6,15 @@ import 'package:core/network_packet/src/network_packet_base.dart';
 
 final _broadcastIPv4 = InternetAddress("255.255.255.255");
 
+/// Default port range tried by the desktop client for inbound controller connections.
+const defaultDesktopPorts = <int>[51500, 51501, 51502, 51503, 51504];
+
+/// Default port range tried by the mobile client for discovery broadcasts and pairing.
+const defaultMobilePorts = <int>[51510, 51511, 51512, 51513, 51514];
+
+const defaultDesktopPort = 51500;
+const defaultMobilePort = 51510;
+
 class UdpSocket {
   final RawDatagramSocket _socket;
   int get port => _socket.port;
@@ -58,12 +67,44 @@ class UdpSocket {
   }
 
   /// Create a UDPSocket instance for all local networks and bind it to the selected port.
-  static Future<UdpSocket> create([int port = 5000]) async {
-    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port);
+  static Future<UdpSocket> create([
+    int port = defaultDesktopPort,
+    bool reuseAddress = false,
+  ]) async {
+    final socket = await RawDatagramSocket.bind(
+      InternetAddress.anyIPv4,
+      port,
+      reuseAddress: reuseAddress,
+    );
 
     socket.broadcastEnabled = true;
 
     return UdpSocket._(socket);
+  }
+
+  /// Attempts to bind to the first available port in [ports].
+  ///
+  /// Iterates sequentially; if a port is in use (throws [SocketException]),
+  /// it falls back to the next one.
+  static Future<UdpSocket> bindAny(
+    Iterable<int> ports, {
+    bool reuseAddress = false,
+  }) async {
+    SocketException? lastError;
+    for (final port in ports) {
+      try {
+        final socket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          port,
+          reuseAddress: reuseAddress,
+        );
+        socket.broadcastEnabled = true;
+        return UdpSocket._(socket);
+      } on SocketException catch (e) {
+        lastError = e;
+      }
+    }
+    throw lastError ?? const SocketException("No ports provided to bindAny");
   }
 
   void dispose() {

@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:desktop_client/components/populated_snackbars.dart';
 import 'package:desktop_client/components/window_shell.dart';
 import 'package:desktop_client/components/window_titlebar.dart';
-import 'package:desktop_client/services/client/client.dart';
+import 'package:desktop_client/services/client.dart';
+import 'package:desktop_client/services/controller_service.dart';
 import 'package:ui/ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ void main() async {
   await windowManager.ensureInitialized();
 
   final client = await Client.create(deviceName: "This Super PC");
+  final controller = ControllerService(client)..start();
   client.startBroadcasting();
 
   final networks = await NetworkInterface.list(includeLoopback: false);
@@ -36,6 +38,7 @@ void main() async {
   runApp(
     AppRootProvider(
       client: client,
+      controller: controller,
       connectedInterfaces: networks,
       child: AppRoot(),
     ),
@@ -46,12 +49,16 @@ class AppRootProvider extends InheritedWidget {
   // Global instance of [Client]
   final Client client;
 
+  // Applies inbound input to shared controller state
+  final ControllerService controller;
+
   // Connected networks' IP Address enumeration
   final List<NetworkInterface> connectedInterfaces;
 
   const AppRootProvider({
     super.key,
     required this.client,
+    required this.controller,
     required this.connectedInterfaces,
     required super.child,
   });
@@ -63,6 +70,7 @@ class AppRootProvider extends InheritedWidget {
   @override
   bool updateShouldNotify(AppRootProvider oldWidget) {
     return client != oldWidget.client ||
+        controller != oldWidget.controller ||
         !listEquals(connectedInterfaces, oldWidget.connectedInterfaces);
   }
 }

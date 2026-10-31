@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:core/controller_state/controller_state.dart';
-import 'package:core/controller_state/controller_state_notifier.dart';
 import 'package:core/network_packet/packet_buffer.dart';
 import 'package:core/network_packet/packet_router.dart';
 import 'package:core/network_packet/packets/broadcast_packet.dart';
@@ -15,82 +14,76 @@ import 'package:core/network_packet/packets/disconnect_packet.dart';
 import 'package:core/network_packet/packets/heartbeat_packet.dart';
 import 'package:core/network_packet/packets/id_conflict_packet.dart';
 import 'package:core/network_packet/packets/ping_packets.dart';
-import 'package:core/utils/latency_window.dart';
 import 'package:core/udp/connected_peer.dart';
 import 'package:core/udp/udp_socket.dart';
 import 'package:core/utils/id_generator.dart';
 import 'package:core/utils/pairing.dart';
+import 'package:desktop_client/services/client/client_config.dart';
+import 'package:desktop_client/services/client/one_way_latency.dart';
+import 'package:desktop_client/services/client/pending_connection.dart';
+import 'package:desktop_client/services/client/session_liveness.dart';
 import 'package:flutter/foundation.dart';
 
-/// A pending inbound connection request.
-///
-/// Plan C: the request carries [compareCode], the decoded 6-digit code to
-/// display for one-tap numeric comparison ("phone shows X — does yours show
-/// X?"). `null` means a legacy request with no code material: fall back to
-/// manual typing via [verifyCode].
-/// Either path proves knowledge by sending `SHA256(code || requestId)`; the
-/// mobile checks it and answers with a [ConnectFinalPacket].
-typedef PendingConnection = ({
-  int requestId,
-  int sessionToken,
-  int mobileDeviceId,
-  String mobileDeviceName,
-  InternetAddress address,
-  int port,
-  String? compareCode,
-});
+export 'client_config.dart';
+export 'one_way_latency.dart';
+export 'pending_connection.dart';
+export 'session_liveness.dart';
+
+/// Why an established session ended.
+enum SessionEndReason { local, remote, timeout }
 
 /// Desktop-side network client.
 ///
-/// Owns the [UdpSocket], answers the pairing handshake, and pushes inbound
-/// [DataPacket]s into [controllerState] so `main` only deals with UI and
-/// connection decisions.
+/// Transport only: owns the [UdpSocket], broadcasts presence, answers the
+/// pairing handshake, negotiates the feed rate, and tracks session liveness.
+/// Inbound controller state is surfaced through [onState]; `ControllerService`
+/// turns it into the shared notifier and side effects.
 ///
-/// A [ChangeNotifier]: listens fire on connection-lifecycle changes
+/// A [ChangeNotifier]: listeners fire on connection-lifecycle changes
 /// ([connectedPeer], [pendingRequest], [deviceId], [deviceName],
-/// [isBroadcasting]). High-frequency input goes through [controllerState]
-/// instead, so UI should `ListenableBuilder` on each separately.
+/// [isBroadcasting]). High-frequency input goes through [onState] instead, so
+/// UI should `ListenableBuilder` on each separately.
 ///
 /// Typical `main` flow:
 /// ```dart
 /// final client = await Client.create(deviceName: 'My PC');
 /// client.startBroadcasting(); // mobile discovers us
-/// // Plan C: show pendingRequest.compareCode, user taps Match:
+/// // Show pendingRequest.compareCode, user taps Match:
 /// client.acceptCompare();
 /// // or reject: client.denyPendingConnection();
 /// ```
-class Client extends ChangeNotifier implements PacketRouter {
+class Client extends ChangeNotifier {
+  Client._internal(
+    this._socket,
+    this.config, {
+    required int deviceId,
+    required String deviceName,
+    Iterable<int> broadcastTargetPorts = defaultMobilePorts,
+  }) : _deviceId = deviceId,
+       _deviceName = deviceName,
+       _broadcastTargetPorts = broadcastTargetPorts;
+
   final UdpSocket _socket;
 
-  /// Receives every accepted [DataPacket]'s [ControllerState].
-  /// Either pass your own (e.g. for `Provider`) via [create], or use the
-  /// instance this client creates internally.
-  final ControllerStateNotifier controllerState;
-  final bool _ownsControllerState;
+  /// Tuning this client was built with.
+  final ClientConfig config;
+
+  late final _PacketRouter _router = _PacketRouter(this);
+
+  final SessionLiveness _liveness = SessionLiveness();
+  late final OneWayLatency _latency = OneWayLatency(
+    capacity: config.latencyWindowSize,
+  );
 
   int _deviceId;
   int get deviceId => _deviceId;
-  set deviceId(int value) {
-    if (_deviceId == value) return;
-    _deviceId = value;
-    notifyListeners();
-  }
 
   String _deviceName;
   String get deviceName => _deviceName;
-  set deviceName(String value) {
-    if (_deviceName == value) return;
-    _deviceName = value;
-    notifyListeners();
-  }
 
-  /// How long without [DataPacket]/[HeartbeatPacket] before the peer is
-  /// considered dead and auto-disconnected.
-  final Duration heartbeatTimeout;
-
-  /// How long an unanswered pairing request stays pending before it is
-  /// auto-denied and [onPendingExpired] fires.
-  final Duration pendingTimeout;
+  /// Rename this device. While broadcasting, the new name is announced
+  /// immediately so discovery lists update before the next tick.
+  set deviceName(String value) => updateIdentity(deviceName: value);
 
   ConnectedPeer? _connectedPeer;
 
@@ -108,15 +101,10 @@ class Client extends ChangeNotifier implements PacketRouter {
   /// Latest unanswered inbound request, `null` when none.
   PendingConnection? get pendingRequest => _pendingRequest;
 
-  /// Whether a code verification was already submitted for [_pendingRequest].
-  /// A late deny then also tears down a possibly half-established mobile
-  /// side; without a prior verify the deny alone is unambiguous.
-  bool _verifySent = false;
-
   /// Whether a verification was submitted and the mobile's
   /// [ConnectFinalPacket] verdict is still awaited. UI uses this to show a
   /// "connecting" state between Match and session establishment.
-  bool get isVerifying => _verifySent && _pendingRequest != null;
+  bool get isVerifying => _pendingRequest?.verifySent ?? false;
 
   /// Port the socket is bound to.
   int get port => _socket.port;
@@ -124,17 +112,22 @@ class Client extends ChangeNotifier implements PacketRouter {
   /// Whether [startBroadcasting] is currently active.
   bool get isBroadcasting => _broadcastTimer != null;
 
-  DateTime? _lastPacketAt;
+  Duration get broadcastInterval => config.broadcastInterval;
+  Duration get pendingTimeout => config.pendingTimeout;
+  Duration get heartbeatTimeout => config.heartbeatTimeout;
+
+  /// Latest feeder→desktop one-way latency in microseconds.
+  int? get lastOneWayUs => _latency.mean;
 
   Timer? _broadcastTimer;
   Timer? _watchdogTimer;
   Timer? _pendingTimer;
 
-  // Sender of the packet currently being routed. [PacketRouter] hooks only
-  // receive the packet, so the socket listener stashes the endpoint here
-  // before calling `routeTo(this)`.
-  InternetAddress? _activeAddress;
-  int? _activePort;
+  /// Target ports that discovery broadcasts are addressed to.
+  Iterable<int> _broadcastTargetPorts;
+  Iterable<int> get broadcastTargetPorts => _broadcastTargetPorts;
+
+  bool _disposed = false;
 
   // -- UI hooks (assign from main) -----------------------------------------
 
@@ -143,19 +136,12 @@ class Client extends ChangeNotifier implements PacketRouter {
   /// (or [denyPendingConnection]).
   void Function(PendingConnection request)? onPendingConnection;
 
-  /// Fired when an unanswered request expired past [pendingTimeout].
+  /// Fired when an unanswered request expired past [ClientConfig.pendingTimeout].
   void Function()? onPendingExpired;
 
   /// Fired when the mobile rejected a submitted code. The request is dead;
   /// the mobile must send a fresh request to retry.
   void Function()? onCodeRejected;
-
-  /// Feeder→desktop one-way latency in microseconds, `null` before the
-  /// first ping carrying a clock offset. Rolling mean over the newest
-  /// probes (see [LatencyWindow]): the feeder's connect-time burst seeds
-  /// it, so the first reading is already stable.
-  final LatencyWindow _oneWayWindow = LatencyWindow(5);
-  int? get lastOneWayUs => _oneWayWindow.mean;
 
   /// Fired on every ping with the fresh one-way estimate in microseconds.
   void Function(int oneWayUs)? onLatency;
@@ -163,107 +149,108 @@ class Client extends ChangeNotifier implements PacketRouter {
   /// Fired after the mobile's [ConnectFinalPacket] accepted our verification.
   void Function(ConnectedPeer peer)? onConnected;
 
-  /// Fired when the peer disconnects (remote request, deny, or timeout).
-  void Function()? onDisconnected;
+  /// Fired when an established session ends.
+  void Function(SessionEndReason reason)? onDisconnected;
 
-  /// Fired after [controllerState] was updated from the network.
-  /// Use for side effects (e.g. pushing to ViGEm/vJoy).
+  /// Fired after an accepted [DataPacket] arrived.
+  /// `ControllerService` owns the notifier and uses this hook.
   void Function(ControllerState state)? onState;
 
   /// Fired when [deviceId] collided and was regenerated.
   void Function(int newDeviceId)? onIdRegenerated;
 
-  Client._internal(
-    this._socket,
-    this.controllerState,
-    this._ownsControllerState, {
-    required int deviceId,
-    required String deviceName,
-    required this.heartbeatTimeout,
-    required this.pendingTimeout,
-  }) : _deviceId = deviceId,
-       _deviceName = deviceName;
-
   static Future<Client> create({
-    int port = 5000,
+    int? port,
+    Iterable<int> fallbackPorts = defaultDesktopPorts,
     String deviceName = "OOGA BOOGA PC",
     int? deviceId,
-    ControllerStateNotifier? controllerState,
-    Duration heartbeatTimeout = const Duration(seconds: 5),
-    Duration pendingTimeout = const Duration(minutes: 2),
+    ClientConfig config = const ClientConfig(),
+    Iterable<int> broadcastTargetPorts = defaultMobilePorts,
   }) async {
-    final socket = await UdpSocket.create(port);
+    config.validate();
+
+    final socket = port != null
+        ? await UdpSocket.create(port)
+        : await UdpSocket.bindAny(fallbackPorts);
     final client = Client._internal(
       socket,
-      controllerState ?? ControllerStateNotifier(),
-      controllerState == null,
+      config,
       deviceId: deviceId ?? idGenerator(),
       deviceName: deviceName,
-      heartbeatTimeout: heartbeatTimeout,
-      pendingTimeout: pendingTimeout,
+      broadcastTargetPorts: broadcastTargetPorts,
     );
-    socket.listen(client._handleBuffer);
+    socket.listen(client._router.route);
     client._startWatchdog();
     return client;
   }
 
-  void _handleBuffer(PacketBuffer buffer) {
-    _activeAddress = buffer.address;
-    _activePort = buffer.port;
-    try {
-      buffer.packet.routeTo(this);
-    } finally {
-      _activeAddress = null;
-      _activePort = null;
-    }
-  }
-
-  // -- Identity ---------------------------------------------------------------
+  // -- Identity -------------------------------------------------------------
 
   /// Rename and/or regenerate this device's broadcast identity.
   ///
-  /// Blank names are ignored. When [regenerateId] is true a fresh [deviceId]
-  /// is generated and [onIdRegenerated] fires. When currently [isBroadcasting],
-  /// the new identity is broadcast immediately so discovery lists update
-  /// without waiting for the next tick ([targetPort] is forwarded to
-  /// [broadcastPresence] for directed-broadcast setups).
-  void updateIdentity({
-    String? deviceName,
-    bool regenerateId = false,
-    int? targetPort,
-  }) {
+  /// Blank names are ignored. While broadcasting, the new identity is
+  /// announced immediately so discovery lists update without waiting for the
+  /// next tick.
+  void updateIdentity({String? deviceName, bool regenerateId = false}) {
+    var changed = false;
     if (deviceName != null) {
       final clean = deviceName.trim();
-      if (clean.isNotEmpty) this.deviceName = clean;
+      if (clean.isNotEmpty && clean != _deviceName) {
+        _deviceName = clean;
+        changed = true;
+      }
     }
     if (regenerateId) {
-      deviceId = idGenerator();
-      onIdRegenerated?.call(deviceId);
+      _deviceId = idGenerator();
+      changed = true;
     }
-    if (isBroadcasting) broadcastPresence(targetPort: targetPort);
+    if (!changed) return;
+
+    if (isBroadcasting) _announce();
+    notifyListeners();
+    if (regenerateId) onIdRegenerated?.call(_deviceId);
+  }
+
+  void _regenerateDeviceId() {
+    _deviceId = idGenerator();
+    if (isBroadcasting) _announce();
+    notifyListeners();
+    onIdRegenerated?.call(_deviceId);
   }
 
   // -- Presence -------------------------------------------------------------
 
-  /// Broadcast identity once so mobiles can discover us.
-  bool broadcastPresence({int? targetPort}) {
-    return _socket.broadcast(
-      BroadcastPacket(deviceId, deviceName),
-      targetPort: targetPort,
-    );
+  /// Broadcast identity once so mobiles can discover us across all target ports.
+  bool broadcastPresence({int? targetPort, Iterable<int>? targetPorts}) =>
+      _announce(targetPort: targetPort, targetPorts: targetPorts);
+
+  bool _announce({int? targetPort, Iterable<int>? targetPorts}) {
+    final ports = targetPorts ??
+        (targetPort != null ? [targetPort] : _broadcastTargetPorts);
+    var allSent = true;
+    for (final port in ports) {
+      final sent = _socket.broadcast(
+        BroadcastPacket(_deviceId, _deviceName),
+        targetPort: port,
+      );
+      if (!sent) allSent = false;
+    }
+    return allSent;
   }
 
-  /// Broadcast identity every [interval] until [stopBroadcasting].
-  void startBroadcasting({
-    Duration interval = const Duration(seconds: 2),
-    int? targetPort,
-  }) {
+  /// Broadcast identity every [ClientConfig.broadcastInterval] until
+  /// [stopBroadcasting]. Broadcasts to [targetPorts] (or [targetPort]).
+  void startBroadcasting({int? targetPort, Iterable<int>? targetPorts}) {
+    if (targetPorts != null) {
+      _broadcastTargetPorts = targetPorts;
+    } else if (targetPort != null) {
+      _broadcastTargetPorts = [targetPort];
+    }
     _broadcastTimer?.cancel();
-    _broadcastTimer = null;
-    broadcastPresence(targetPort: targetPort);
+    _announce();
     _broadcastTimer = Timer.periodic(
-      interval,
-      (_) => broadcastPresence(targetPort: targetPort),
+      config.broadcastInterval,
+      (_) => _announce(),
     );
     notifyListeners();
   }
@@ -283,16 +270,16 @@ class Client extends ChangeNotifier implements PacketRouter {
   /// itself. The mobile checks it and answers with a [ConnectFinalPacket];
   /// the outcome arrives via [onConnected] / [onCodeRejected].
   ///
-  /// Prefer [acceptCompare] for Plan-C requests. May be called again for the
-  /// same request (typo retry) until the mobile's attempt budget is spent.
-  /// Returns `false` when there is nothing pending, the code is malformed,
-  /// or the packet failed to hand off to the OS.
+  /// Prefer [acceptCompare] for requests that carry a compare code. May be
+  /// called again for the same request (typo retry) until the mobile's attempt
+  /// budget is spent. Returns `false` when there is nothing pending, the code
+  /// is malformed, or the packet failed to hand off to the OS.
   bool verifyCode(String code) {
     final pending = _pendingRequest;
     if (pending == null) return false;
     if (!isValidPairingCodeFormat(code)) return false;
 
-    final ok = _socket.send(
+    final sent = _socket.send(
       ConnectAcknowledgePacket.verify(
         requestId: pending.requestId,
         codeHash: pairingCodeHash(code, pending.requestId),
@@ -300,17 +287,20 @@ class Client extends ChangeNotifier implements PacketRouter {
       targetAddress: pending.address,
       targetPort: pending.port,
     );
-    if (ok) _verifySent = true;
-    return ok;
+    if (!sent) return false;
+
+    _pendingRequest = pending.copyWith(verifySent: true);
+    notifyListeners();
+    return true;
   }
 
-  /// One-tap numeric comparison (Plan C): accept the decoded [compareCode].
+  /// One-tap numeric comparison: accept the decoded [PendingConnection.compareCode].
   ///
-  /// Sends the same `SHA256(code || requestId)` proof as [verifyCode], but
-  /// the code comes from the request packet instead of typing. The caller
-  /// (UI) must only call this after the human confirmed both screens show
-  /// the same code. Returns `false` when there is nothing pending or the
-  /// request carries no compare code (legacy sender — use [verifyCode]).
+  /// Sends the same `SHA256(code || requestId)` proof as [verifyCode], but the
+  /// code comes from the request packet instead of typing. The caller (UI)
+  /// must only call this after the human confirmed both screens show the same
+  /// code. Returns `false` when there is nothing pending or the request
+  /// carries no compare code (legacy sender — use [verifyCode]).
   bool acceptCompare() {
     final pending = _pendingRequest;
     final code = pending?.compareCode;
@@ -331,7 +321,7 @@ class Client extends ChangeNotifier implements PacketRouter {
       targetAddress: pending.address,
       targetPort: pending.port,
     );
-    if (_verifySent) {
+    if (pending.verifySent) {
       _socket.send(
         DisconnectPacket(pending.sessionToken),
         targetAddress: pending.address,
@@ -347,12 +337,11 @@ class Client extends ChangeNotifier implements PacketRouter {
     _pendingTimer?.cancel();
     _pendingTimer = null;
     _pendingRequest = null;
-    _verifySent = false;
   }
 
   void _restartPendingTimer() {
     _pendingTimer?.cancel();
-    _pendingTimer = Timer(pendingTimeout, () {
+    _pendingTimer = Timer(config.pendingTimeout, () {
       final pending = _pendingRequest;
       if (pending == null) return;
       _socket.send(
@@ -377,52 +366,71 @@ class Client extends ChangeNotifier implements PacketRouter {
       targetAddress: peer.address,
       targetPort: peer.port,
     );
-    _dropPeer(notify: true);
+    _endSession(SessionEndReason.local);
     return true;
   }
 
-  void _dropPeer({required bool notify}) {
-    _connectedPeer = null;
-    _lastPacketAt = null;
-    _oneWayWindow.clear();
-    controllerState.replaceState(ControllerState.neutral);
+  void _establishSession(
+    PendingConnection pending,
+    InternetAddress? address,
+    int? port,
+  ) {
+    final peer = ConnectedPeer(
+      deviceId: pending.mobileDeviceId,
+      deviceName: pending.mobileDeviceName,
+      address: pending.address,
+      port: pending.port,
+      sessionToken: pending.sessionToken,
+    );
+    if (address != null && port != null) {
+      peer.updateEndpoint(address, port);
+    }
+    _clearPending();
+    _connectedPeer = peer;
+    _liveness.reset();
+    _liveness.markAlive(DateTime.now());
+    _latency.clear();
     notifyListeners();
-    if (notify) onDisconnected?.call();
+    onConnected?.call(peer);
+  }
+
+  void _endSession(SessionEndReason reason) {
+    if (_connectedPeer == null) return;
+
+    _connectedPeer = null;
+    _liveness.reset();
+    _latency.clear();
+    notifyListeners();
+    onDisconnected?.call(reason);
   }
 
   // -- Liveness watchdog ----------------------------------------------------
 
   void _startWatchdog() {
     _watchdogTimer?.cancel();
-    _watchdogTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final peer = _connectedPeer;
-      final last = _lastPacketAt;
-      if (peer == null || last == null) return;
-      if (DateTime.now().difference(last) > heartbeatTimeout) {
-        _dropPeer(notify: true);
+    _watchdogTimer = Timer.periodic(config.watchdogInterval, (_) {
+      if (_disposed) return;
+      if (_connectedPeer == null) return;
+      if (_liveness.isExpired(DateTime.now(), config.heartbeatTimeout)) {
+        _endSession(SessionEndReason.timeout);
       }
     });
   }
 
-  // -- PacketRouter ---------------------------------------------------------
+  // -- Packet handlers ------------------------------------------------------
 
-  @override
-  void onBroadcast(BroadcastPacket packet) {
-    // Desktop does not discover others; ignore our own echo too.
-  }
-
-  @override
-  void onConnectRequest(ConnectRequestPacket packet) {
+  void _handleConnectRequest(
+    ConnectRequestPacket packet,
+    InternetAddress address,
+    int port,
+  ) {
     // `targetId == 0` is a wildcard for manual-IP connects (e.g. over
     // Tailscale, where broadcasts don't arrive): any desktop answers.
-    if (packet.targetId != 0 && packet.targetId != deviceId) return;
+    if (packet.targetId != 0 && packet.targetId != _deviceId) return;
     if (_connectedPeer != null) return; // busy: stay connected, ignore.
-    final address = _activeAddress;
-    final port = _activePort;
-    if (address == null || port == null) return;
 
     // Newest request wins; the previous one (if any) is silently dropped.
-    _pendingRequest = (
+    _pendingRequest = PendingConnection(
       requestId: packet.requestId,
       sessionToken: packet.sessionToken,
       mobileDeviceId: packet.requesterId,
@@ -436,39 +444,11 @@ class Client extends ChangeNotifier implements PacketRouter {
     onPendingConnection?.call(_pendingRequest!);
   }
 
-  @override
-  void onConnectAcknowledge(ConnectAcknowledgePacket packet) {
-    // Desktop never initiates connections; nothing acknowledges to us.
-  }
-
-  @override
-  void onConfig(ConfigPacket packet) {
-    final peer = _connectedPeer;
-    if (peer == null) return;
-    if (packet.sessionToken != peer.sessionToken) return;
-
-    final address = _activeAddress;
-    final port = _activePort;
-    if (address != null && port != null) {
-      peer.updateEndpoint(address, port);
-    }
-    peer.rateHz = packet.rateHz;
-    _lastPacketAt = DateTime.now();
-    _socket.send(
-      ConfigAckPacket(packet.requestId, packet.rateHz, true),
-      targetAddress: peer.address,
-      targetPort: peer.port,
-    );
-    notifyListeners();
-  }
-
-  @override
-  void onConfigAck(ConfigAckPacket packet) {
-    // Desktop never proposes config; acks are never addressed to us.
-  }
-
-  @override
-  void onConnectFinal(ConnectFinalPacket packet) {
+  void _handleConnectFinal(
+    ConnectFinalPacket packet,
+    InternetAddress address,
+    int port,
+  ) {
     final pending = _pendingRequest;
     if (pending == null || packet.requestId != pending.requestId) return;
 
@@ -479,106 +459,83 @@ class Client extends ChangeNotifier implements PacketRouter {
       return;
     }
 
-    final peer = ConnectedPeer(
-      deviceId: pending.mobileDeviceId,
-      deviceName: pending.mobileDeviceName,
-      address: pending.address,
-      port: pending.port,
-      sessionToken: pending.sessionToken,
-    );
-    final address = _activeAddress;
-    final port = _activePort;
-    if (address != null && port != null) {
-      peer.updateEndpoint(address, port);
-    }
-    _clearPending();
-    _connectedPeer = peer;
-    _lastPacketAt = DateTime.now();
-    notifyListeners();
-    onConnected?.call(peer);
+    _establishSession(pending, address, port);
   }
 
-  @override
-  void onData(DataPacket packet) {
+  void _handleConfig(ConfigPacket packet, InternetAddress address, int port) {
     final peer = _connectedPeer;
-    if (peer == null) return;
-    if (packet.sessionToken != peer.sessionToken) return;
+    if (peer == null || packet.sessionToken != peer.sessionToken) return;
 
-    final address = _activeAddress;
-    final port = _activePort;
-    if (address != null && port != null) {
-      peer.updateEndpoint(address, port);
-    }
+    peer.updateEndpoint(address, port);
+    peer.rateHz = packet.rateHz;
+    _liveness.markAlive(DateTime.now());
+    _socket.send(
+      ConfigAckPacket(packet.requestId, packet.rateHz, true),
+      targetAddress: peer.address,
+      targetPort: peer.port,
+    );
+    notifyListeners();
+  }
+
+  void _handleData(DataPacket packet, InternetAddress address, int port) {
+    final peer = _connectedPeer;
+    if (peer == null || packet.sessionToken != peer.sessionToken) return;
+
+    peer.updateEndpoint(address, port);
     if (!peer.verifySequence(packet.sequence)) return; // stale / replay.
 
-    _lastPacketAt = DateTime.now();
-    controllerState.replaceState(packet.stateData);
+    _liveness.markAlive(DateTime.now());
     onState?.call(packet.stateData);
   }
 
-  @override
-  void onHeartbeat(HeartbeatPacket packet) {
+  void _handleHeartbeat(
+    HeartbeatPacket packet,
+    InternetAddress address,
+    int port,
+  ) {
     final peer = _connectedPeer;
-    if (peer == null) return;
-    if (packet.sessionToken != peer.sessionToken) return;
+    if (peer == null || packet.sessionToken != peer.sessionToken) return;
 
-    final address = _activeAddress;
-    final port = _activePort;
-    if (address != null && port != null) {
-      peer.updateEndpoint(address, port);
-    }
-    _lastPacketAt = DateTime.now();
+    peer.updateEndpoint(address, port);
+    _liveness.markAlive(DateTime.now());
   }
 
-  @override
-  void onPing(PingPacket packet) {
+  void _handlePing(PingPacket packet, InternetAddress address, int port) {
     final peer = _connectedPeer;
-    if (peer == null) return;
-    if (packet.sessionToken != peer.sessionToken) return;
+    if (peer == null || packet.sessionToken != peer.sessionToken) return;
 
-    final address = _activeAddress;
-    final port = _activePort;
-    if (address != null && port != null) {
-      peer.updateEndpoint(address, port);
-    }
+    final now = DateTime.now();
+    peer.updateEndpoint(address, port);
     // A ping proves liveness just like data/heartbeat do.
-    _lastPacketAt = DateTime.now();
+    _liveness.markAlive(now);
+
     // One-way feeder→desktop leg: arrival (our clock) minus send (their
     // clock) minus the feeder-estimated clock offset. Stale offsets only
     // drift slowly, so the newest one always applies.
     final oneWay =
-        DateTime.now().microsecondsSinceEpoch -
-        packet.tSendUs -
-        packet.clockOffsetUs;
-    _oneWayWindow.add(oneWay < 0 ? 0 : oneWay);
+        now.microsecondsSinceEpoch - packet.tSendUs - packet.clockOffsetUs;
+    final mean = _latency.add(oneWay)!;
     notifyListeners();
-    onLatency?.call(_oneWayWindow.mean!);
+    onLatency?.call(mean);
+
     _socket.send(
       PongPacket(
         peer.sessionToken,
         packet.pingId,
         packet.tSendUs,
-        DateTime.now().microsecondsSinceEpoch,
+        now.microsecondsSinceEpoch,
       ),
       targetAddress: peer.address,
       targetPort: peer.port,
     );
   }
 
-  @override
-  void onPong(PongPacket packet) {
-    // Desktop never pings; inbound pongs carry no meaning here.
+  void _handleIdConflict(IdConflictPacket packet) {
+    if (packet.deviceId != _deviceId) return;
+    _regenerateDeviceId();
   }
 
-  @override
-  void onIdConflict(IdConflictPacket packet) {
-    if (packet.deviceId != deviceId) return;
-    deviceId = idGenerator();
-    onIdRegenerated?.call(deviceId);
-  }
-
-  @override
-  void onDisconnectRequest(DisconnectPacket packet) {
+  void _handleDisconnectRequest(DisconnectPacket packet) {
     final pending = _pendingRequest;
     if (pending != null && packet.sessionToken == pending.sessionToken) {
       // Remote side walked away mid-handshake: drop the prompt silently.
@@ -586,14 +543,17 @@ class Client extends ChangeNotifier implements PacketRouter {
       notifyListeners();
       return;
     }
+
     final peer = _connectedPeer;
-    if (peer == null) return;
-    if (packet.sessionToken != peer.sessionToken) return;
-    _dropPeer(notify: true);
+    if (peer == null || packet.sessionToken != peer.sessionToken) return;
+    _endSession(SessionEndReason.remote);
   }
 
   @override
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+
     _broadcastTimer?.cancel();
     _broadcastTimer = null;
     _watchdogTimer?.cancel();
@@ -601,7 +561,79 @@ class Client extends ChangeNotifier implements PacketRouter {
     _pendingTimer?.cancel();
     _pendingTimer = null;
     _socket.dispose();
-    if (_ownsControllerState) controllerState.dispose();
     super.dispose();
   }
+}
+
+/// Routes inbound datagrams to the client while carrying their endpoint.
+final class _PacketRouter implements PacketRouter {
+  _PacketRouter(this._client);
+
+  final Client _client;
+
+  InternetAddress? _address;
+  int? _port;
+
+  void route(PacketBuffer buffer) {
+    _address = buffer.address;
+    _port = buffer.port;
+    try {
+      buffer.packet.routeTo(this);
+    } finally {
+      _address = null;
+      _port = null;
+    }
+  }
+
+  @override
+  void onBroadcast(BroadcastPacket packet) {
+    // Desktop does not discover others; ignore our own echo too.
+  }
+
+  @override
+  void onConnectRequest(ConnectRequestPacket packet) =>
+      _client._handleConnectRequest(packet, _address!, _port!);
+
+  @override
+  void onConnectAcknowledge(ConnectAcknowledgePacket packet) {
+    // Desktop never initiates connections; nothing acknowledges to us.
+  }
+
+  @override
+  void onConnectFinal(ConnectFinalPacket packet) =>
+      _client._handleConnectFinal(packet, _address!, _port!);
+
+  @override
+  void onConfig(ConfigPacket packet) =>
+      _client._handleConfig(packet, _address!, _port!);
+
+  @override
+  void onConfigAck(ConfigAckPacket packet) {
+    // Desktop never proposes config; acks are never addressed to us.
+  }
+
+  @override
+  void onData(DataPacket packet) =>
+      _client._handleData(packet, _address!, _port!);
+
+  @override
+  void onHeartbeat(HeartbeatPacket packet) =>
+      _client._handleHeartbeat(packet, _address!, _port!);
+
+  @override
+  void onPing(PingPacket packet) =>
+      _client._handlePing(packet, _address!, _port!);
+
+  @override
+  void onPong(PongPacket packet) {
+    // Desktop never pings; inbound pongs carry no meaning here.
+  }
+
+  @override
+  void onIdConflict(IdConflictPacket packet) =>
+      _client._handleIdConflict(packet);
+
+  @override
+  void onDisconnectRequest(DisconnectPacket packet) =>
+      _client._handleDisconnectRequest(packet);
 }

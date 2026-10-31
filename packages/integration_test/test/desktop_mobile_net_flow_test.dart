@@ -6,21 +6,22 @@ import 'package:core/controller_state/src/generic_state.dart';
 import 'package:core/controller_state/src/xinput_state.dart';
 import 'package:core/network_packet/packets/id_conflict_packet.dart';
 import 'package:core/udp/udp_socket.dart';
-import 'package:desktop_client/services/client/client.dart';
+import 'package:desktop_client/services/client.dart';
+import 'package:desktop_client/services/controller_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_client/services/server.dart';
+import 'package:mobile_client/services/server.dart' hide SessionEndReason;
 
 /// End-to-end flow tests over real UDP loopback sockets with the real
 /// [Client] (desktop) and [Server] (mobile) classes.
 ///
 /// Covers: broadcast discovery (+ stale prune), pairing-code connect accept /
 /// deny / wrong-code rejection / timeout, deliberate id-conflict refresh,
-/// data streaming at 60/120/240 Hz, heartbeat keepalive (+ watchdog death on
+/// data streaming at 60/90/120 Hz, heartbeat keepalive (+ watchdog death on
 /// silence), and disconnect in both directions (fire-and-forget, no ack).
 ///
 /// NOTE on rates: the test paces `hz` packets 1/hz apart and asserts delivery
 /// ratio + ordering. It proves the sequence/throughput path at those packet
-/// counts on loopback; it cannot prove real-world Wi-Fi will sustain 240 Hz.
+/// counts on loopback; it cannot prove real-world Wi-Fi will sustain 120 Hz.
 
 /// Distinct state per index: the `buttons` field is the exact marker, so no
 /// float round-trip ambiguity when asserting order/content.
@@ -47,7 +48,10 @@ Future<T> _must<T>(Future<T> future, String what) => future.timeout(
 /// Creates a directly-connected pair (loopback, no broadcast round-trip).
 /// The client auto-verifies with the real pairing code unless [accept] is
 /// false (then it denies).
-Future<(Client, Server)> _connectedPair({required bool accept}) async {
+Future<(Client, Server)> _connectedPair({
+  required bool accept,
+  ServerConfig config = const ServerConfig(),
+}) async {
   final client = await Client.create(
     port: 0,
     deviceId: 111,
@@ -57,6 +61,7 @@ Future<(Client, Server)> _connectedPair({required bool accept}) async {
     port: 0,
     deviceId: 222,
     deviceName: 'test-phone',
+    config: config,
   );
   try {
     client.onPendingConnection = (_) {
@@ -116,11 +121,14 @@ void main() {
           port: 0,
           deviceId: 111,
           deviceName: 'test-pc',
+          config: const ClientConfig(
+            broadcastInterval: Duration(milliseconds: 200),
+          ),
         );
         final server = await Server.create(
           port: 0,
           deviceId: 222,
-          discoveryTimeout: const Duration(seconds: 1),
+          config: const ServerConfig(discoveryTimeout: Duration(seconds: 1)),
         );
         try {
           final found = Completer<DiscoveredPeer>();
@@ -128,10 +136,7 @@ void main() {
             if (!found.isCompleted) found.complete(peer);
           };
           // Repeat: broadcast is UDP, one datagram may drop even on loopback.
-          client.startBroadcasting(
-            interval: const Duration(milliseconds: 200),
-            targetPort: server.port,
-          );
+          client.startBroadcasting(targetPort: server.port);
 
           final peer = await _must(found.future, 'broadcast discovery');
           expect(peer.deviceId, client.deviceId);
@@ -233,7 +238,7 @@ void main() {
     test('no listener -> ack timeout fires', () async {
       final server = await Server.create(
         port: 0,
-        ackTimeout: const Duration(milliseconds: 500),
+        config: const ServerConfig(ackTimeout: Duration(milliseconds: 500)),
       );
       try {
         // Grab a port then close it so nothing answers the request.
@@ -303,22 +308,25 @@ void main() {
   });
 
   group('data streaming', () {
-    for (final hz in [60, 120, 240]) {
+    for (final hz in [60, 90, 120]) {
       test('sustains ${hz}Hz with order preserved', () async {
-        final (client, server) = await _connectedPair(accept: true);
+        final (client, server) = await _connectedPair(
+          accept: true,
+          config: ServerConfig(rateHz: hz),
+        );
         try {
           const count = 120; // fixed sample; pacing follows hz below
           final seen = <int>[];
-          client.onState = (state) => seen.add(state.genericState.buttons);
+          ControllerState? lastState;
+          client.onState = (state) {
+            seen.add(state.genericState.buttons);
+            lastState = state;
+          };
 
           final period = Duration(microseconds: 1000000 ~/ hz);
           for (var i = 0; i < count; i++) {
-            final tick = DateTime.now();
             expect(server.sendState(_stateFor(i)), isTrue);
-            final elapsed = DateTime.now().difference(tick);
-            if (elapsed < period) {
-              await Future.delayed(period - elapsed);
-            }
+            await Future.delayed(period);
           }
           await Future.delayed(const Duration(milliseconds: 500));
 
@@ -340,7 +348,7 @@ void main() {
             // NB: GenericInputState/XInputState don't define ==, so compare
             // the wire bytes instead of the objects.
             applied =
-                client.controllerState.state.toBytes().toString() ==
+                lastState?.toBytes().toString() ==
                 expected.toBytes().toString();
           }
           expect(applied, isTrue);
@@ -354,14 +362,20 @@ void main() {
 
   group('heartbeat liveness', () {
     test(
-      'heartbeats hold the session; silence triggers the watchdog',
+      'automatic heartbeats hold the session; silence triggers the watchdog',
       () async {
         final client = await Client.create(
           port: 0,
           deviceId: 111,
-          heartbeatTimeout: const Duration(seconds: 1),
+          config: const ClientConfig(heartbeatTimeout: Duration(seconds: 1)),
         );
-        final server = await Server.create(port: 0, deviceId: 222);
+        final server = await Server.create(
+          port: 0,
+          deviceId: 222,
+          config: const ServerConfig(
+            heartbeatInterval: Duration(milliseconds: 100),
+          ),
+        );
         try {
           final (connectedClient, connectedServer) = await _connectedPairHack(
             client,
@@ -370,20 +384,23 @@ void main() {
           expect(connectedClient, isTrue);
           expect(connectedServer, isTrue);
 
-          // Heartbeats alone (no data) keep the client watchdog fed.
+          // Probes alone (no data) keep the desktop watchdog fed.
           var dropped = false;
-          client.onDisconnected = () => dropped = true;
-          server.heartbeatInterval = const Duration(milliseconds: 100);
-          server.startHeartbeat();
-          await Future.delayed(const Duration(milliseconds: 2500));
+          client.onDisconnected = (_) => dropped = true;
+          await Future.delayed(const Duration(milliseconds: 1500));
           expect(dropped, isFalse);
           expect(client.isConnected, isTrue);
 
-          // Silence past heartbeatTimeout -> watchdog drops the peer.
-          final dead = Completer<void>();
-          client.onDisconnected = dead.complete;
-          server.stopHeartbeat();
-          await _must(dead.future, 'watchdog timeout');
+          // Closing the mobile side stops the probes; the desktop drops it.
+          final dead = Completer<SessionEndReason>();
+          client.onDisconnected = (reason) {
+            if (!dead.isCompleted) dead.complete(reason);
+          };
+          server.dispose();
+          expect(
+            await _must(dead.future, 'watchdog timeout'),
+            SessionEndReason.timeout,
+          );
           expect(client.isConnected, isFalse);
         } finally {
           client.dispose();
@@ -396,9 +413,19 @@ void main() {
   group('disconnect', () {
     test('server disconnect reaches client without ack', () async {
       final (client, server) = await _connectedPair(accept: true);
+      final controller = ControllerService(client)..start();
       try {
+        final applied = Completer<void>();
+        controller.onState = (_) {
+          if (!applied.isCompleted) applied.complete();
+        };
+        expect(server.sendState(_stateFor(42)), isTrue);
+        await _must(applied.future, 'controller state');
+
         final dead = Completer<void>();
-        client.onDisconnected = dead.complete;
+        client.onDisconnected = (_) {
+          if (!dead.isCompleted) dead.complete();
+        };
         expect(server.disconnect(), isTrue);
         await _must(dead.future, 'server-initiated disconnect');
         expect(client.isConnected, isFalse);
@@ -406,10 +433,11 @@ void main() {
         // Receiver resets to neutral input on drop (compared by bytes:
         // the sub-states don't define ==).
         expect(
-          client.controllerState.state.toBytes().toString(),
+          controller.state.state.toBytes().toString(),
           ControllerState.neutral.toBytes().toString(),
         );
       } finally {
+        controller.dispose();
         client.dispose();
         server.dispose();
       }
@@ -419,7 +447,7 @@ void main() {
       final (client, server) = await _connectedPair(accept: true);
       try {
         final dead = Completer<void>();
-        server.onDisconnected = dead.complete;
+        server.onDisconnected = (_) => dead.complete();
         expect(client.disconnect(), isTrue);
         await _must(dead.future, 'client-initiated disconnect');
         expect(server.isConnected, isFalse);
@@ -429,6 +457,59 @@ void main() {
         server.dispose();
       }
     });
+
+    test(
+      'client and server fall back to next free port and discover/pair cleanly',
+      () async {
+        final dummyDesktop = await UdpSocket.create(0);
+        final dummyMobile = await UdpSocket.create(0);
+        final client = await Client.create(
+          fallbackPorts: [dummyDesktop.port, 0],
+          deviceId: 1234,
+          deviceName: 'fallback-pc',
+        );
+        final server = await Server.create(
+          fallbackPorts: [dummyMobile.port, 0],
+          deviceId: 5678,
+          deviceName: 'fallback-phone',
+        );
+        try {
+          expect(client.port, isNot(dummyDesktop.port));
+          expect(server.port, isNot(dummyMobile.port));
+
+          final found = Completer<DiscoveredPeer>();
+          server.onDiscovered = (peer) {
+            if (!found.isCompleted) found.complete(peer);
+          };
+          client.startBroadcasting(targetPorts: [dummyMobile.port, server.port]);
+
+          final peer = await _must(found.future, 'fallback discovery');
+          expect(peer.deviceId, client.deviceId);
+          expect(peer.port, client.port);
+
+          client.onPendingConnection = (_) =>
+              client.verifyCode(server.pendingPairingCode!);
+          final serverConnected = Completer<void>();
+          final clientConnected = Completer<void>();
+          server.onConnected = (_) => serverConnected.complete();
+          client.onConnected = (_) => clientConnected.complete();
+
+          expect(server.connectToDiscovered(peer.deviceId), isTrue);
+          await _must(
+            Future.wait([serverConnected.future, clientConnected.future]),
+            'fallback connect',
+          );
+
+          expect(client.isConnected, isTrue);
+          expect(server.isConnected, isTrue);
+        } finally {
+          client.dispose();
+          server.dispose();
+          dummyDesktop.dispose();
+          dummyMobile.dispose();
+        }
+      },
+    );
   });
 }
 

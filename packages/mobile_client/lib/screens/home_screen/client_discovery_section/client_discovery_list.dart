@@ -1,26 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:mobile_client/main.dart';
-import 'package:mobile_client/screens/home_screen/client_discovery_section/pairing_code_dialog.dart';
-import 'package:mobile_client/services/server/server.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:mobile_client/app/app_services_scope.dart';
+import 'package:mobile_client/components/pulsing_light_dot.dart';
+import 'package:mobile_client/screens/home_screen/client_discovery_section/pairing_flow.dart';
+import 'package:mobile_client/services/server.dart';
 import 'package:ui/ui.dart';
 
 /// List of the desktops discovered on the local network.
-///
-/// The rows are a pure projection of [Server.discoveredPeers]. What a tap
-/// *means* is decided here — the pairing handshake is started and its
-/// outcome reported — and handed down as a plain callback, so the row
-/// itself stays a reusable piece of presentation.
 class ClientDiscoveryList extends StatelessWidget {
   const new({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final server = AppRootProvider.of(context)?.server;
-    if (server == null) return const SizedBox.shrink();
+    final server = AppServicesScope.of(context).server;
 
-    // The server is a ChangeNotifier: peers come and go while the list is
-    // on screen, so rebuild on every notification.
     return ListenableBuilder(
       listenable: server,
       builder: (context, _) {
@@ -37,7 +29,7 @@ class ClientDiscoveryList extends StatelessWidget {
                 final peer = peers[index];
                 return DiscoveredClientEntry(
                   peer: peer,
-                  onTap: () => _pair(context, server, peer),
+                  onTap: () => pairWithDiscovered(context, server, peer),
                 );
               },
               separatorBuilder: (context, index) =>
@@ -48,71 +40,9 @@ class ClientDiscoveryList extends StatelessWidget {
       },
     );
   }
-
-  /// Start the pairing handshake with [peer] and keep the compare-code
-  /// popup up until the desktop answers, declines, or the request times out.
-  Future<void> _pair(
-    BuildContext context,
-    Server server,
-    DiscoveredPeer peer,
-  ) async {
-    final started = server.connectToDiscovered(peer.deviceId);
-    if (!started) {
-      _report(context, _rejectionReason(server));
-      return;
-    }
-
-    if (!context.mounted) return;
-
-    final outcome = await showDialog<PairingOutcome>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PairingCodeDialog(server: server, peer: peer),
-    );
-
-    if (outcome == null) return;
-    if (outcome == PairingOutcome.connected) return;
-    if (outcome == PairingOutcome.cancelled) return;
-
-    if (!context.mounted) return;
-    _report(context, _failureMessage(outcome, peer));
-  }
-
-  /// Why the handshake could not even be started.
-  String _rejectionReason(Server server) {
-    if (server.isConnected) return "Already connected to a device";
-    if (server.hasPendingConnection) {
-      return "Already pairing with another device";
-    }
-    return "That device is no longer reachable";
-  }
-
-  /// The message for a handshake that ended without pairing.
-  String _failureMessage(PairingOutcome outcome, DiscoveredPeer peer) {
-    switch (outcome) {
-      case PairingOutcome.denied:
-        return "${peer.deviceName} declined the request";
-      case PairingOutcome.verificationFailed:
-        return "The codes did not match, try again";
-      case PairingOutcome.timeout:
-        return "Timed out waiting for ${peer.deviceName}";
-      case PairingOutcome.none:
-      case PairingOutcome.connected:
-      case PairingOutcome.cancelled:
-        return "Pairing failed";
-    }
-  }
-
-  void _report(BuildContext context, String message) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(message)));
-  }
 }
 
 /// One discovered desktop.
-///
-/// Presentational only: the row reports the tap, the caller decides what
-/// pairing means.
 class DiscoveredClientEntry extends StatelessWidget {
   const new({required this.peer, required this.onTap, super.key});
 
@@ -126,12 +56,7 @@ class DiscoveredClientEntry extends StatelessWidget {
       style: ButtonStyle(
         backgroundColor: const WidgetStatePropertyAll(AppColors.surface),
         iconColor: const WidgetStatePropertyAll(AppColors.labelText),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(
-            horizontal: AppSpacings.paddingXLarge,
-            vertical: AppSpacings.paddingSmall,
-          ),
-        ),
+        padding: const WidgetStatePropertyAll(AppSpacings.edgeInsetsSmall),
         shape: const WidgetStatePropertyAll(
           RoundedRectangleBorder(
             side: AppBorders.cardBorderSide,
@@ -144,7 +69,7 @@ class DiscoveredClientEntry extends StatelessWidget {
         child: Row(
           spacing: AppSpacings.paddingLarge,
           children: [
-            const Icon(PhosphorIconsRegular.monitor, size: 38.0),
+            const PulsingLightDot(),
             Column(
               mainAxisAlignment: .center,
               crossAxisAlignment: .start,
@@ -159,6 +84,7 @@ class DiscoveredClientEntry extends StatelessWidget {
             ),
             const Spacer(),
             const LabelText.section("Tap to pair"),
+            const SizedBox(width: AppSpacings.paddingSmall),
           ],
         ),
       ),

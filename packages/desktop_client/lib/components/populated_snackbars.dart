@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:desktop_client/main.dart';
-import 'package:desktop_client/services/client/client.dart';
+import 'package:desktop_client/services/client.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
 

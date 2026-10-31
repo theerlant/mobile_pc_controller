@@ -105,6 +105,18 @@ void main() {
         b.dispose();
       }
     });
+
+    test('bindAny falls back to next port when busy', () async {
+      final blocker = await UdpSocket.create(0);
+      final fallback = await UdpSocket.bindAny([blocker.port, 0]);
+      try {
+        expect(fallback.port, isNot(blocker.port));
+        expect(fallback.port, isNot(0));
+      } finally {
+        blocker.dispose();
+        fallback.dispose();
+      }
+    });
   });
 
   group('UdpSocket.send wire format', () {
