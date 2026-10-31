@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:mobile_client/data/layouts/layouts_builtin_source.dart';
 import 'package:mobile_client/domain/layouts/entities/control_exception.dart';
 import 'package:mobile_client/domain/layouts/entities/control_layout.dart';
 import 'package:mobile_client/domain/layouts/i_layouts_repository.dart';
@@ -64,7 +65,7 @@ class LayoutsRepositoryImpl implements ILayoutsRepository {
   Future<GetAllLayoutResult> getAllLayouts() async {
     final dir = await _getLayoutDir();
 
-    final layouts = List<ControlLayout>.empty(growable: true);
+    final layouts = List.of(LayoutsBuiltinSource.get(), growable: true);
     final corruptLayouts = List<CorruptedLayoutException>.empty(growable: true);
 
     await for (var file in dir.list(followLinks: false)) {
@@ -216,7 +217,10 @@ class LayoutsRepositoryImpl implements ILayoutsRepository {
     final id = await prefs.getString(_defaultControlKey);
     if (id == null || id == "") return null;
 
-    final layout = await tryGetLayoutById(id);
+    // Built-in layouts live in memory, not on disk, so the file lookup only
+    // covers user layouts. Fall back to the built-in catalog before deciding
+    // that the preference is stale.
+    final layout = await tryGetLayoutById(id) ?? LayoutsBuiltinSource.byId(id);
 
     if (layout == null) {
       // The layout was deleted or corrupted: drop the stale preference instead

@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_client/components/control_icon_data.dart';
+import 'package:mobile_client/controller/layouts/layouts_controller.dart';
+import 'package:mobile_client/controller/layouts/layouts_state.dart';
+import 'package:mobile_client/domain/layouts/entities/control_layout.dart';
+import 'package:mobile_client/domain/layouts/layouts_scope.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
 
@@ -13,87 +18,121 @@ class _ControllerLayoutListState extends State<ControllerLayoutList> {
   final _controller = ScrollController();
 
   @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _layoutsList(LayoutsController controller, LayoutsReady readyState) {
+    return Scrollbar(
+      controller: _controller,
+      scrollbarOrientation: .bottom,
+      thumbVisibility: true,
+      trackVisibility: true,
+      thickness: 4.0,
+      interactive: true,
+      child: ListView.separated(
+        controller: _controller,
+        scrollDirection: .horizontal,
+        padding:
+            AppSpacings.edgeInsetsMedium +
+            const EdgeInsets.only(bottom: AppSpacings.paddingMedium),
+        itemCount: readyState.layouts.length,
+        itemBuilder: (context, index) {
+          final layout = readyState.layouts[index];
+          final defaultLayout = readyState.defaultLayout;
+
+          return _ControllerLayoutEntry(
+            controller,
+            layout,
+            isDefault: defaultLayout?.id == layout.id,
+          );
+        },
+        separatorBuilder: (context, index) =>
+            const SizedBox(width: AppSpacings.paddingMedium),
+      ),
+    );
+  }
+
+  Widget _layoutsFailed(LayoutsFailed failedState) {
+    return Center(child: Text(failedState.message));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final layoutController = LayoutsScope.of(context);
+
     return AppCard(
       variant: AppCardVariant.darker,
       child: ClipRRect(
         borderRadius: AppBorders.radiusLarge,
-        child: Scrollbar(
-          controller: _controller,
-          scrollbarOrientation: .bottom,
-          thumbVisibility: true,
-          trackVisibility: true,
-          thickness: 4.0,
-          interactive: true,
-          child: ListView.separated(
-            controller: _controller,
-            scrollDirection: .horizontal,
-            padding:
-                AppSpacings.edgeInsetsMedium +
-                const EdgeInsets.only(bottom: AppSpacings.paddingMedium),
-            itemCount: 5,
-            itemBuilder: (context, index) => _ControllerLayoutEntry(
-              icon: PhosphorIconsRegular.gameController,
-              name: "Xbox Controller",
-              builtIn: (index < 3),
-              isDefault: (index == 0),
-            ),
-            separatorBuilder: (context, index) =>
-                const SizedBox(width: AppSpacings.paddingMedium),
-          ),
-        ),
+        child: switch (layoutController.state) {
+          LayoutsReady readyState => _layoutsList(layoutController, readyState),
+          LayoutsFailed failedState => _layoutsFailed(failedState),
+          _ => CircularProgressIndicator.adaptive(),
+        },
       ),
     );
   }
 }
 
 class _ControllerLayoutEntry extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.name,
-    this.author = "Default",
-    this.builtIn = true,
-    this.isDefault = false,
-  });
+  const new(this.controller, this.layout, {this.isDefault = false});
 
-  final IconData icon;
-  final String name;
-
-  /// Not displayed if its a built-in preset
-  final String author;
-  final bool builtIn;
+  final LayoutsController controller;
+  final ControlLayout layout;
 
   final bool isDefault;
 
-  Widget _layoutIcon() => Icon(icon, size: 36.0);
+  Widget _layoutIcon() => Icon(
+    layout.icon?.data ?? PhosphorIconsRegular.gameController,
+    size: 36.0,
+  );
 
   Widget _layoutTitle() => SizedBox(
     width: 110.0,
-    child: BodyText(name, softWrap: true, textAlign: TextAlign.center),
+    child: BodyText(layout.name, softWrap: true, textAlign: TextAlign.center),
   );
 
   Widget _layoutAuthor() =>
-      LabelText.item(builtIn ? "Built-in" : "by: $author");
+      LabelText.item(layout.builtin ? "Built-in" : "by: ${layout.author}");
 
   Widget _optionButtonBuilder() {
     final List<Widget> menuChildren = List.empty(growable: true);
 
+    // Button to set default
     if (!isDefault) {
       menuChildren.add(
-        MenuItemButton(onPressed: () {}, child: Text("Set as Default")),
+        MenuItemButton(
+          onPressed: () {
+            controller.setDefault(layout);
+          },
+          child: Text("Set as Default"),
+        ),
       );
     }
 
-    if (!builtIn) {
+    // Button to open edit mode screen
+    if (!layout.builtin) {
       menuChildren.add(MenuItemButton(onPressed: () {}, child: Text("Edit")));
     }
 
-    menuChildren.add(MenuItemButton(onPressed: () {}, child: Text("Clone")));
+    // Button to duplicate the layout
+    menuChildren.add(
+      MenuItemButton(
+        onPressed: () {
+          controller.duplicate(layout);
+        },
+        child: Text("Clone"),
+      ),
+    );
 
-    if (!builtIn) {
+    if (!layout.builtin) {
       menuChildren.add(
         MenuItemButton(
-          onPressed: () {},
+          onPressed: () {
+            controller.delete(layout);
+          },
           child: Text("Delete", style: AppTextStyles.error),
         ),
       );

@@ -48,8 +48,9 @@ abstract interface class ILayoutsRepository {
   /// Get the user preferred default layout.
   ///
   /// Returns the [ControlLayout], or `null` if no default layout is set or the
-  /// layout file cannot be loaded. A default preference that cannot be loaded
-  /// is cleared.
+  /// layout cannot be loaded. Built-in layouts are resolved from the built-in
+  /// catalog, user layouts from their document. A default preference that
+  /// cannot be loaded is cleared.
   Future<ControlLayout?> getDefaultLayout();
 
   /// Set [layout] as default layout.

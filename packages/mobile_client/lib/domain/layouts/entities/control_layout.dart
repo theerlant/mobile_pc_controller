@@ -39,6 +39,8 @@ class ControlLayout {
 
   final List<ControlUnit> controls;
 
+  final bool builtin;
+
   const ControlLayout._({
     required this.schemaVersion,
     required this.id,
@@ -47,6 +49,7 @@ class ControlLayout {
     required this.name,
     required this.author,
     required this.controls,
+    required this.builtin,
   });
 
   /// Create a layout, validating everything that is written to disk.
@@ -66,6 +69,7 @@ class ControlLayout {
     required String name,
     required String author,
     required List<ControlUnit> controls,
+    bool builtin = false,
   }) {
     if (!isValidId(id)) {
       throw ArgumentError.value(
@@ -129,6 +133,7 @@ class ControlLayout {
       name: trimmedName,
       author: trimmedAuthor,
       controls: List.unmodifiable(controls),
+      builtin: builtin,
     );
   }
 
