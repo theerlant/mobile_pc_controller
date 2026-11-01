@@ -23,6 +23,7 @@ class DuplicateLayoutUsecase {
     final duplicatedLayout = layout.copyWith(
       id: uniqueId,
       name: "${layout.name} Cloned",
+      author: layout.builtin ? "You" : layout.author,
     );
 
     await repository.saveLayout(duplicatedLayout);

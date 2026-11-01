@@ -65,10 +65,24 @@ class LayoutsRepositoryImpl implements ILayoutsRepository {
   Future<GetAllLayoutResult> getAllLayouts() async {
     final dir = await _getLayoutDir();
 
-    final layouts = List.of(LayoutsBuiltinSource.get(), growable: true);
+    final layouts = List<ControlLayout>.empty(growable: true);
     final corruptLayouts = List<CorruptedLayoutException>.empty(growable: true);
 
-    await for (var file in dir.list(followLinks: false)) {
+    final entities = await dir.list(followLinks: false).toList();
+    final entityWithDate = await Future.wait(
+      entities.map((entity) async {
+        final stat = await entity.stat();
+        return (entity: entity, modified: stat.modified);
+      }),
+    );
+
+    // Sort by date (Newest to Oldest)
+    entityWithDate.sort((a, b) => b.modified.compareTo(a.modified));
+
+    // Extract the sorted entities back out
+    final sortedEntities = entityWithDate.map((item) => item.entity).toList();
+
+    for (var file in sortedEntities) {
       if (file is! File || p.extension(file.path, 2) != _extension) continue;
 
       // Parse string from file to json.
@@ -122,6 +136,9 @@ class LayoutsRepositoryImpl implements ILayoutsRepository {
         corruptLayouts.add(corruptLayout);
       }
     }
+
+    // Add default layouts to the end of the list
+    layouts.addAll(LayoutsBuiltinSource.get());
 
     return (layouts: layouts, corruptLayouts: corruptLayouts);
   }

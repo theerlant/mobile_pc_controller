@@ -85,7 +85,7 @@ class _ConnectedNetwork extends StatelessWidget {
                 const LabelText.item("CONNECTED"),
                 Row(
                   spacing: AppSpacings.paddingMedium,
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                  crossAxisAlignment: .start,
                   children: [
                     BodyText.title(peerName),
                     LabelText.section(
@@ -101,26 +101,12 @@ class _ConnectedNetwork extends StatelessWidget {
 
         const Spacer(),
 
-        const _LiveIndicator(),
-
         const SizedBox(width: AppSpacings.paddingXLarge),
         Padding(
           padding: AppSpacings.edgeInsetsMedium,
           child: _disconnectButton(onPressed: onDisconnect),
         ),
       ],
-    );
-  }
-}
-
-class _LiveIndicator extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      spacing: AppSpacings.paddingMedium,
-      children: const [PulsingLightDot(), LabelText.item("LIVE")],
     );
   }
 }
@@ -138,7 +124,10 @@ Widget _disconnectButton({required void Function() onPressed}) => FilledButton(
     height: double.infinity,
     child: Row(
       spacing: AppSpacings.paddingSmall,
-      children: [Icon(PhosphorIconsBold.signOut, size: 24.0)],
+      children: [
+        Icon(PhosphorIconsBold.signOut, size: 24.0),
+        BodyText("Disconnect"),
+      ],
     ),
   ),
 );

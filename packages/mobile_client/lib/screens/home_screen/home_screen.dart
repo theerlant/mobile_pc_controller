@@ -43,12 +43,13 @@ class HomeScreen extends StatelessWidget {
           children: [
             _topRow(),
             Expanded(
-              child: ListenableBuilder(
-                listenable: server,
-                builder: (context, _) => server.isConnected
-                    ? const LayoutSelectionSection()
-                    : const ClientDiscoverySection(),
-              ),
+              // child: ListenableBuilder(
+              //   listenable: server,
+              //   builder: (context, _) => server.isConnected
+              //       ? const LayoutSelectionSection()
+              //       : const ClientDiscoverySection(),
+              // ),
+              child: const LayoutSelectionSection(),
             ),
           ],
         ),

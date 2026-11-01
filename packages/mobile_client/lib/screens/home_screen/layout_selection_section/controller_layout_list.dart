@@ -15,42 +15,35 @@ class ControllerLayoutList extends StatefulWidget {
 }
 
 class _ControllerLayoutListState extends State<ControllerLayoutList> {
-  final _controller = ScrollController();
+  Widget _layoutsList(
+    BuildContext context,
+    LayoutsController controller,
+    LayoutsReady readyState,
+  ) {
+    return ListView.separated(
+      scrollDirection: .vertical,
+      padding:
+          AppSpacings.edgeInsetsMedium +
+          const EdgeInsets.only(bottom: AppSpacings.paddingMedium),
+      itemCount: readyState.layouts.length,
+      itemBuilder: (context, index) {
+        final layout = readyState.layouts[index];
+        final defaultLayout = readyState.defaultLayout;
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _layoutsList(LayoutsController controller, LayoutsReady readyState) {
-    return Scrollbar(
-      controller: _controller,
-      scrollbarOrientation: .bottom,
-      thumbVisibility: true,
-      trackVisibility: true,
-      thickness: 4.0,
-      interactive: true,
-      child: ListView.separated(
-        controller: _controller,
-        scrollDirection: .horizontal,
-        padding:
-            AppSpacings.edgeInsetsMedium +
-            const EdgeInsets.only(bottom: AppSpacings.paddingMedium),
-        itemCount: readyState.layouts.length,
-        itemBuilder: (context, index) {
-          final layout = readyState.layouts[index];
-          final defaultLayout = readyState.defaultLayout;
-
-          return _ControllerLayoutEntry(
+        return SizedBox(
+          height: 80.0,
+          key: ValueKey(layout.id),
+          child: _ControllerLayoutEntry(
             controller,
             layout,
             isDefault: defaultLayout?.id == layout.id,
-          );
-        },
-        separatorBuilder: (context, index) =>
-            const SizedBox(width: AppSpacings.paddingMedium),
-      ),
+            orientation: .landscape,
+            // orientation defaults to .portrait
+          ),
+        );
+      },
+      separatorBuilder: (context, index) =>
+          SizedBox.square(dimension: AppSpacings.paddingMedium),
     );
   }
 
@@ -64,12 +57,19 @@ class _ControllerLayoutListState extends State<ControllerLayoutList> {
 
     return AppCard(
       variant: AppCardVariant.darker,
+      height: double.infinity,
+      width: double.infinity,
       child: ClipRRect(
         borderRadius: AppBorders.radiusLarge,
+        // Wrap your content in a LayoutBuilder
         child: switch (layoutController.state) {
-          LayoutsReady readyState => _layoutsList(layoutController, readyState),
+          LayoutsReady readyState => _layoutsList(
+            context,
+            layoutController,
+            readyState,
+          ),
           LayoutsFailed failedState => _layoutsFailed(failedState),
-          _ => CircularProgressIndicator.adaptive(),
+          _ => const CircularProgressIndicator.adaptive(),
         },
       ),
     );
@@ -77,25 +77,37 @@ class _ControllerLayoutListState extends State<ControllerLayoutList> {
 }
 
 class _ControllerLayoutEntry extends StatelessWidget {
-  const new(this.controller, this.layout, {this.isDefault = false});
+  const new(
+    this.controller,
+    this.layout, {
+    this.isDefault = false,
+    this.orientation = .portrait,
+  });
 
   final LayoutsController controller;
   final ControlLayout layout;
 
   final bool isDefault;
 
+  // Orientation of the widget entry
+  final Orientation orientation;
+
   Widget _layoutIcon() => Icon(
     layout.icon?.data ?? PhosphorIconsRegular.gameController,
-    size: 36.0,
+    size: orientation == .portrait ? 48.0 : 36.0,
   );
 
   Widget _layoutTitle() => SizedBox(
-    width: 110.0,
     child: BodyText(layout.name, softWrap: true, textAlign: TextAlign.center),
   );
 
-  Widget _layoutAuthor() =>
-      LabelText.item(layout.builtin ? "Built-in" : "by: ${layout.author}");
+  Widget _layoutAuthor() => layout.builtin
+      ? LabelText.item("Built-in")
+      : Column(
+          crossAxisAlignment: .end,
+          mainAxisAlignment: .center,
+          children: [LabelText.item("By:"), LabelText.item(layout.author)],
+        );
 
   Widget _optionButtonBuilder() {
     final List<Widget> menuChildren = List.empty(growable: true);
@@ -168,52 +180,100 @@ class _ControllerLayoutEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 210.0,
+      width: double.infinity,
+      height: double.infinity,
       padding: AppSpacings.edgeInsetsMedium,
       decoration: AppBorders.cardSurface.copyWith(
         borderRadius: AppBorders.radiusMedium,
       ),
-      child: Stack(
-        children: [
-          Column(
-            spacing: AppSpacings.paddingSmall,
-            children: [
-              Expanded(flex: 2, child: _layoutIcon()),
-              Expanded(child: _layoutTitle()),
-              Expanded(child: _layoutAuthor()),
-              SizedBox(
-                height: 48.0,
-                child: Row(
+      child: orientation == .portrait
+          ? Stack(
+              children: [
+                Column(
                   spacing: AppSpacings.paddingSmall,
+                  mainAxisSize: .max,
                   children: [
-                    Expanded(
-                      child: FilledButton.tonal(
-                        onPressed: () {},
-                        style: ButtonStyle(
-                          shape: WidgetStateOutlinedBorder.resolveWith(
-                            (_) => const RoundedRectangleBorder(
-                              borderRadius: AppBorders.radiusSmall,
+                    Expanded(flex: 2, child: _layoutIcon()),
+                    Expanded(child: _layoutTitle()),
+                    Expanded(child: _layoutAuthor()),
+                    SizedBox(
+                      height: 48.0,
+                      child: Row(
+                        spacing: AppSpacings.paddingSmall,
+                        children: [
+                          Expanded(
+                            child: FilledButton.tonal(
+                              onPressed: () {},
+                              style: ButtonStyle(
+                                shape: WidgetStateOutlinedBorder.resolveWith(
+                                  (_) => const RoundedRectangleBorder(
+                                    borderRadius: AppBorders.radiusSmall,
+                                  ),
+                                ),
+                              ),
+                              child: SizedBox.expand(
+                                child: Center(
+                                  child: BodyText(
+                                    "Play",
+                                    color: AppColors.surface,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        child: SizedBox.expand(
-                          child: Center(
-                            child: BodyText("Play", color: AppColors.surface),
-                          ),
-                        ),
+                          _optionButtonBuilder(),
+                        ],
                       ),
                     ),
-                    _optionButtonBuilder(),
                   ],
                 ),
-              ),
-            ],
-          ),
-          isDefault
-              ? Positioned(top: 0, right: 0, child: LabelText.item("Default"))
-              : SizedBox.shrink(),
-        ],
-      ),
+                isDefault
+                    ? Positioned(
+                        top: 0,
+                        right: 0,
+                        child: LabelText.item("Default"),
+                      )
+                    : SizedBox.shrink(),
+              ],
+            )
+          : Row(
+              children: [
+                const SizedBox(width: AppSpacings.gapSmall),
+                _layoutIcon(),
+                const SizedBox(width: AppSpacings.paddingLarge),
+                AnimatedSize(
+                  alignment: .topCenter,
+                  duration: Durations.short2,
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    mainAxisAlignment: .center,
+                    mainAxisSize: .min,
+                    children: [
+                      _layoutTitle(),
+                      isDefault ? LabelText.item("Default") : SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+                Spacer(),
+                _layoutAuthor(),
+                const SizedBox(width: AppSpacings.paddingXLarge),
+                FilledButton.tonal(
+                  onPressed: () {},
+                  style: ButtonStyle(
+                    shape: WidgetStateOutlinedBorder.resolveWith(
+                      (_) => const RoundedRectangleBorder(
+                        borderRadius: AppBorders.radiusSmall,
+                      ),
+                    ),
+                  ),
+                  child: Center(
+                    child: BodyText("Play", color: AppColors.surface),
+                  ),
+                ),
+                const SizedBox(width: AppSpacings.paddingMedium),
+                _optionButtonBuilder(),
+              ],
+            ),
     );
   }
 }
