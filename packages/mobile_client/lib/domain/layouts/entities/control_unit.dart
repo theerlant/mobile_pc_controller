@@ -1,6 +1,8 @@
 import 'package:core/controller_state/control_target.dart';
 import 'package:mobile_client/domain/layouts/entities/control_icon.dart';
 
+import 'control_button_shape.dart';
+
 /// The kind of control a [ControlUnit] represents.
 ///
 /// The wire value is the `type` field in layout JSON.
@@ -9,7 +11,8 @@ enum ControlKind {
   steer('steer'),
   pedal('pedal'),
   button('button'),
-  dpad('dpad');
+  dpad('dpad'),
+  buttonGroup('button_group');
 
   final String jsonName;
 
@@ -34,43 +37,56 @@ enum ControlKind {
   }
 }
 
-/// Shape of a button control.
-enum ButtonShape {
-  circle('circle'),
-  diamond('diamond'),
-  hexagon('hexagon'),
-  square('square'),
-  bean('bean');
+/// Point on a control that [ControlUnit.xOffset] or [ControlUnit.yOffset]
+/// positions along that axis.
+enum ControlAnchor {
+  start("start"),
+  center("middle"),
+  end("end");
 
+  /// Stable name used in layout JSON.
   final String jsonName;
 
-  const ButtonShape(this.jsonName);
+  const ControlAnchor(this.jsonName);
 
-  /// Parse a shape from its JSON name.
+  /// Fraction of the control's size that [ControlUnit.xOffset] or
+  /// [ControlUnit.yOffset] addresses along this axis (0.0 for start, 1.0 for end).
+  double get factor => switch (this) {
+    start => -1.0,
+    center => 0,
+    end => 1.0,
+  };
+
+  /// Parse an anchor from its [jsonName].
   ///
   /// Throws [FormatException] for a non-string or unknown name.
-  static ButtonShape fromJson(Object? raw) {
+  static ControlAnchor fromJson(Object? raw, {String field = 'anchor'}) {
     if (raw is! String) {
       throw FormatException(
-        '"shape" must be a string, got ${raw.runtimeType}.',
+        '"$field" must be a string, got ${raw.runtimeType}.',
       );
     }
 
-    for (final shape in values) {
-      if (shape.jsonName == raw) return shape;
+    for (final anchor in values) {
+      if (anchor.jsonName == raw) return anchor;
     }
 
     throw FormatException(
-      'Unknown button shape "$raw". Expected one of: '
-      '${values.map((shape) => shape.jsonName).join(', ')}.',
+      'Unknown $field "$raw". Expected one of: '
+      '${values.map((anchor) => anchor.jsonName).join(', ')}.',
     );
   }
 }
 
+typedef ControlAnchorX = ControlAnchor;
+typedef ControlAnchorY = ControlAnchor;
+
 /// A single control placed on a `ControlLayout`.
 ///
-/// * [xOffset] and [yOffset] are the **center** of the control, `0..1` of the
-///   safe screen width and height.
+/// * [xOffset] and [yOffset] position [xAnchor] and [yAnchor] on the safe
+///   screen, `0..1` of the width and height. For example, with
+///   [ControlAnchor.end] for [xAnchor], the control's right edge sits at
+///   `xOffset`.
 /// * [dimension] is the control's footprint as a fraction of the screen
 ///   **shortest side**, so a square control stays square on any screen.
 ///
@@ -91,15 +107,27 @@ sealed class ControlUnit {
   /// Screen normalized y-position.
   final double yOffset;
 
+  /// Point on the control's horizontal axis that [xOffset] positions.
+  ///
+  /// Defaults to [ControlAnchor.start].
+  final ControlAnchor xAnchor;
+
+  /// Point on the control's vertical axis that [yOffset] positions.
+  ///
+  /// Defaults to [ControlAnchor.start].
+  final ControlAnchor yAnchor;
+
   const ControlUnit({
     required this.id,
     required this.dimension,
     required this.xOffset,
     required this.yOffset,
+    this.xAnchor = ControlAnchor.start,
+    this.yAnchor = ControlAnchor.start,
   }) : assert(id != ""),
        assert(dimension > 0 && dimension <= 1),
-       assert(xOffset >= 0 && xOffset <= 1),
-       assert(yOffset >= 0 && yOffset <= 1);
+       assert(xOffset >= -1 && xOffset <= 1),
+       assert(yOffset >= -1 && yOffset <= 1);
 
   /// Concrete kind of this control.
   ControlKind get kind;
@@ -117,6 +145,7 @@ sealed class ControlUnit {
       ControlKind.pedal => PedalControlUnit.fromJson(json),
       ControlKind.button => ButtonControlUnit.fromJson(json),
       ControlKind.dpad => DpadControlUnit.fromJson(json),
+      ControlKind.buttonGroup => ButtonGroupControlUnit.fromJson(json),
     };
   }
 
@@ -135,12 +164,45 @@ sealed class ControlUnit {
       throw ArgumentError.value(dimension, "dimension", "must be in (0, 1]");
     }
 
-    if (!(xOffset >= 0 && xOffset <= 1)) {
-      throw ArgumentError.value(xOffset, "xOffset", "must be in [0, 1]");
+    if (!(xOffset >= -1 && xOffset <= 1)) {
+      throw ArgumentError.value(xOffset, "xOffset", "must be in [-1, 1]");
     }
 
-    if (!(yOffset >= 0 && yOffset <= 1)) {
-      throw ArgumentError.value(yOffset, "yOffset", "must be in [0, 1]");
+    if (!(yOffset >= -1 && yOffset <= 1)) {
+      throw ArgumentError.value(yOffset, "yOffset", "must be in [-1, 1]");
+    }
+
+    /// Anchor specific errors
+    if (xAnchor == .end && xOffset > 0) {
+      throw ArgumentError.value(
+        xOffset,
+        "xOffset",
+        "when xAnchor is [end], xOffset cannot be higher than 0",
+      );
+    }
+
+    if (xAnchor == .start && xOffset < 0) {
+      throw ArgumentError.value(
+        xOffset,
+        "xOffset",
+        "when xAnchor is [start], xOffset cannot be lower than 0",
+      );
+    }
+
+    if (yAnchor == .end && yOffset > 0) {
+      throw ArgumentError.value(
+        yOffset,
+        "yOffset",
+        "when yAnchor is [end], yOffset cannot be higher than 0",
+      );
+    }
+
+    if (yAnchor == .start && yOffset < 0) {
+      throw ArgumentError.value(
+        yOffset,
+        "yOffset",
+        "when yAnchor is [start], yOffset cannot be lower than 0",
+      );
     }
   }
 
@@ -162,6 +224,8 @@ class AnalogControlUnit extends ControlUnit {
     required super.dimension,
     required super.xOffset,
     required super.yOffset,
+    super.xAnchor,
+    super.yAnchor,
   });
 
   @override
@@ -181,6 +245,8 @@ class AnalogControlUnit extends ControlUnit {
       dimension: _readUnitInterval(json, "dimension", exclusiveZero: true),
       xOffset: _readUnitInterval(json, "x_offset"),
       yOffset: _readUnitInterval(json, "y_offset"),
+      xAnchor: _readAnchor(json, "x_anchor"),
+      yAnchor: _readAnchor(json, "y_anchor"),
     );
   }
 
@@ -191,6 +257,8 @@ class AnalogControlUnit extends ControlUnit {
     "dimension": dimension,
     "x_offset": xOffset,
     "y_offset": yOffset,
+    "x_anchor": xAnchor.jsonName,
+    "y_anchor": yAnchor.jsonName,
     "x_target": xTarget.toJson(),
     "y_target": yTarget.toJson(),
   };
@@ -202,12 +270,22 @@ class AnalogControlUnit extends ControlUnit {
       other.dimension == dimension &&
       other.xOffset == xOffset &&
       other.yOffset == yOffset &&
+      other.xAnchor == xAnchor &&
+      other.yAnchor == yAnchor &&
       other.xTarget == xTarget &&
       other.yTarget == yTarget;
 
   @override
-  int get hashCode =>
-      Object.hash(id, dimension, xOffset, yOffset, xTarget, yTarget);
+  int get hashCode => Object.hash(
+    id,
+    dimension,
+    xOffset,
+    yOffset,
+    xAnchor,
+    yAnchor,
+    xTarget,
+    yTarget,
+  );
 }
 
 /// A draggable steering wheel driving one continuous target.
@@ -233,6 +311,8 @@ class SteerControlUnit extends ControlUnit {
     required this.axisTarget,
     required super.xOffset,
     required super.yOffset,
+    super.xAnchor,
+    super.yAnchor,
   }) : assert(maxRotationDegree > 0),
        assert(centerDegreePerSecond > 0);
 
@@ -273,6 +353,8 @@ class SteerControlUnit extends ControlUnit {
       centerDegreePerSecond: _readPositive(json, "center_degree_per_second"),
       xOffset: _readUnitInterval(json, "x_offset"),
       yOffset: _readUnitInterval(json, "y_offset"),
+      xAnchor: _readAnchor(json, "x_anchor"),
+      yAnchor: _readAnchor(json, "y_anchor"),
     );
   }
 
@@ -283,6 +365,8 @@ class SteerControlUnit extends ControlUnit {
     "dimension": dimension,
     "x_offset": xOffset,
     "y_offset": yOffset,
+    "x_anchor": xAnchor.jsonName,
+    "y_anchor": yAnchor.jsonName,
     "axis_target": axisTarget.toJson(),
     "max_rotation_degree": maxRotationDegree,
     "return_to_center": returnToCenter,
@@ -296,6 +380,8 @@ class SteerControlUnit extends ControlUnit {
       other.dimension == dimension &&
       other.xOffset == xOffset &&
       other.yOffset == yOffset &&
+      other.xAnchor == xAnchor &&
+      other.yAnchor == yAnchor &&
       other.axisTarget == axisTarget &&
       other.maxRotationDegree == maxRotationDegree &&
       other.returnToCenter == returnToCenter &&
@@ -307,6 +393,8 @@ class SteerControlUnit extends ControlUnit {
     dimension,
     xOffset,
     yOffset,
+    xAnchor,
+    yAnchor,
     axisTarget,
     maxRotationDegree,
     returnToCenter,
@@ -373,6 +461,8 @@ class PedalControlUnit extends ControlUnit {
     this.returnToCenter = true,
     required super.xOffset,
     required super.yOffset,
+    super.xAnchor,
+    super.yAnchor,
   }) : assert(length > 0 && length <= 1);
 
   @override
@@ -400,6 +490,8 @@ class PedalControlUnit extends ControlUnit {
       returnToCenter: _readBool(json, "return_to_center", fallback: true),
       xOffset: _readUnitInterval(json, "x_offset"),
       yOffset: _readUnitInterval(json, "y_offset"),
+      xAnchor: _readAnchor(json, "x_anchor"),
+      yAnchor: _readAnchor(json, "y_anchor"),
     );
   }
 
@@ -410,6 +502,8 @@ class PedalControlUnit extends ControlUnit {
     "dimension": dimension,
     "x_offset": xOffset,
     "y_offset": yOffset,
+    "x_anchor": xAnchor.jsonName,
+    "y_anchor": yAnchor.jsonName,
     "length": length,
     "axis_target": axisTarget.toJson(),
     "orientation": orientation.jsonName,
@@ -423,6 +517,8 @@ class PedalControlUnit extends ControlUnit {
       other.dimension == dimension &&
       other.xOffset == xOffset &&
       other.yOffset == yOffset &&
+      other.xAnchor == xAnchor &&
+      other.yAnchor == yAnchor &&
       other.length == length &&
       other.axisTarget == axisTarget &&
       other.orientation == orientation &&
@@ -434,6 +530,8 @@ class PedalControlUnit extends ControlUnit {
     dimension,
     xOffset,
     yOffset,
+    xAnchor,
+    yAnchor,
     length,
     axisTarget,
     orientation,
@@ -446,14 +544,18 @@ class ButtonControlUnit extends ControlUnit {
   /// Rotation of the button icon in degrees, does not affect the child.
   final double rotation;
 
-  /// Virtual button driven by this control.
-  final ButtonTarget targetButton;
+  /// Virtual button or continuous axis driven by this control.
+  ///
+  /// Continuous targets (generic axes, thumbstick axes and triggers) are driven
+  /// to full deflection (`1.0`, or `-1.0` when inverted) while pressed and to
+  /// their resting value (`0.0`) when released.
+  final PressTarget targetButton;
 
   /// Whether the button is tap to toggle or not.
   final bool toggleMode;
 
   /// Shape of the button face.
-  final ButtonShape shape;
+  final ControlButtonShape shape;
 
   /// Text to display in the button. Can be omitted.
   final String? textChild;
@@ -467,11 +569,13 @@ class ButtonControlUnit extends ControlUnit {
     required this.rotation,
     required this.targetButton,
     required this.toggleMode,
-    this.shape = ButtonShape.circle,
+    this.shape = ControlButtonShape.circle,
     this.textChild,
     this.iconChild,
     required super.xOffset,
     required super.yOffset,
+    super.xAnchor,
+    super.yAnchor,
   });
 
   @override
@@ -501,16 +605,18 @@ class ButtonControlUnit extends ControlUnit {
       id: _readString(json, "id"),
       dimension: _readUnitInterval(json, "dimension", exclusiveZero: true),
       rotation: _readDouble(json, "rotation"),
-      targetButton: parseControlTarget<ButtonTarget>(
+      targetButton: parseControlTarget<PressTarget>(
         json["target_button"],
         field: "target_button",
       ),
       toggleMode: _readBool(json, "toggle_mode"),
       shape: json["shape"] == null
-          ? ButtonShape.circle
-          : ButtonShape.fromJson(json["shape"]),
+          ? ControlButtonShape.circle
+          : ControlButtonShape.fromJson(json["shape"]),
       xOffset: _readUnitInterval(json, "x_offset"),
       yOffset: _readUnitInterval(json, "y_offset"),
+      xAnchor: _readAnchor(json, "x_anchor"),
+      yAnchor: _readAnchor(json, "y_anchor"),
       textChild: _readOptionalString(json, "text_child"),
       iconChild: json["icon_child"] == null
           ? null
@@ -525,6 +631,8 @@ class ButtonControlUnit extends ControlUnit {
     "dimension": dimension,
     "x_offset": xOffset,
     "y_offset": yOffset,
+    "x_anchor": xAnchor.jsonName,
+    "y_anchor": yAnchor.jsonName,
     "rotation": rotation,
     "target_button": targetButton.toJson(),
     "toggle_mode": toggleMode,
@@ -540,6 +648,8 @@ class ButtonControlUnit extends ControlUnit {
       other.dimension == dimension &&
       other.xOffset == xOffset &&
       other.yOffset == yOffset &&
+      other.xAnchor == xAnchor &&
+      other.yAnchor == yAnchor &&
       other.rotation == rotation &&
       other.targetButton == targetButton &&
       other.toggleMode == toggleMode &&
@@ -553,6 +663,8 @@ class ButtonControlUnit extends ControlUnit {
     dimension,
     xOffset,
     yOffset,
+    xAnchor,
+    yAnchor,
     rotation,
     targetButton,
     toggleMode,
@@ -572,6 +684,8 @@ class DpadControlUnit extends ControlUnit {
     required this.target,
     required super.xOffset,
     required super.yOffset,
+    super.xAnchor,
+    super.yAnchor,
   });
 
   @override
@@ -584,6 +698,8 @@ class DpadControlUnit extends ControlUnit {
       target: parseControlTarget<DpadTarget>(json["target"], field: "target"),
       xOffset: _readUnitInterval(json, "x_offset"),
       yOffset: _readUnitInterval(json, "y_offset"),
+      xAnchor: _readAnchor(json, "x_anchor"),
+      yAnchor: _readAnchor(json, "y_anchor"),
     );
   }
 
@@ -594,6 +710,8 @@ class DpadControlUnit extends ControlUnit {
     "dimension": dimension,
     "x_offset": xOffset,
     "y_offset": yOffset,
+    "x_anchor": xAnchor.jsonName,
+    "y_anchor": yAnchor.jsonName,
     "target": target.toJson(),
   };
 
@@ -604,10 +722,213 @@ class DpadControlUnit extends ControlUnit {
       other.dimension == dimension &&
       other.xOffset == xOffset &&
       other.yOffset == yOffset &&
+      other.xAnchor == xAnchor &&
+      other.yAnchor == yAnchor &&
       other.target == target;
 
   @override
-  int get hashCode => Object.hash(id, dimension, xOffset, yOffset, target);
+  int get hashCode =>
+      Object.hash(id, dimension, xOffset, yOffset, xAnchor, yAnchor, target);
+}
+
+/// A single button inside a [ButtonGroupControlUnit].
+///
+/// The group owns placement and size, so this unit only carries the button's
+/// target and face configuration.
+class ButtonGroupButtonUnit {
+  /// Virtual button or continuous axis driven by this button.
+  final PressTarget targetButton;
+
+  /// Text to display in the button. Can be omitted.
+  final String? textChild;
+
+  /// Built in icon to display in the button. Can be omitted.
+  final ControlIcon? iconChild;
+
+  const ButtonGroupButtonUnit({
+    required this.targetButton,
+    this.textChild,
+    this.iconChild,
+  });
+
+  void validate() {
+    if (textChild != null && textChild!.trim().isEmpty) {
+      throw ArgumentError.value(
+        textChild,
+        "textChild",
+        "must be null or a non-blank string",
+      );
+    }
+  }
+
+  factory ButtonGroupButtonUnit.fromJson(Map<String, dynamic> json) {
+    return ButtonGroupButtonUnit(
+      targetButton: parseControlTarget<PressTarget>(
+        json["target_button"],
+        field: "target_button",
+      ),
+      textChild: _readOptionalString(json, "text_child"),
+      iconChild: json["icon_child"] == null
+          ? null
+          : ControlIcon.fromJson(json["icon_child"]),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    "target_button": targetButton.toJson(),
+    if (textChild != null) "text_child": textChild,
+    if (iconChild case final iconChild?) "icon_child": iconChild.jsonName,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ButtonGroupButtonUnit &&
+      other.targetButton == targetButton &&
+      other.textChild == textChild &&
+      other.iconChild == iconChild;
+
+  @override
+  int get hashCode => Object.hash(targetButton, textChild, iconChild);
+}
+
+/// A group of up to 4 buttons arranged by count.
+///
+/// The group's [dimension] is the footprint of the whole group, like
+/// [DpadControlUnit]. The group decides each button's size and position.
+///
+/// - 1 button: centered, like a standard button.
+/// - 2 buttons: horizontal.
+/// - 3 buttons: the third on top, the first two on the bottom.
+/// - 4 buttons: diamond layout (top, right, bottom, left).
+class ButtonGroupControlUnit extends ControlUnit {
+  /// Buttons in the group, in placement order.
+  final List<ButtonGroupButtonUnit> buttons;
+
+  /// Whether the buttons are tap to toggle or not.
+  final bool toggleMode;
+
+  /// Shape of every button face in the group.
+  final ControlButtonShape shape;
+
+  const ButtonGroupControlUnit({
+    required super.id,
+    required super.dimension,
+    required this.buttons,
+    required this.toggleMode,
+    this.shape = ControlButtonShape.circle,
+    required super.xOffset,
+    required super.yOffset,
+    super.xAnchor,
+    super.yAnchor,
+  });
+
+  @override
+  ControlKind get kind => ControlKind.buttonGroup;
+
+  @override
+  void validate() {
+    super.validate();
+
+    if (buttons.isEmpty || buttons.length > 4) {
+      throw ArgumentError.value(
+        buttons.length,
+        "buttons",
+        "must contain between 1 and 4 buttons",
+      );
+    }
+
+    for (final button in buttons) {
+      button.validate();
+    }
+  }
+
+  factory ButtonGroupControlUnit.fromJson(Map<String, dynamic> json) {
+    final rawButtons = json["buttons"];
+    if (rawButtons is! List) {
+      throw FormatException(
+        '"buttons" must be a list, got ${rawButtons.runtimeType}.',
+      );
+    }
+    if (rawButtons.isEmpty || rawButtons.length > 4) {
+      throw FormatException(
+        '"buttons" must contain between 1 and 4 items, got ${rawButtons.length}.',
+      );
+    }
+
+    final buttons = rawButtons
+        .map((raw) {
+          if (raw is! Map<String, dynamic>) {
+            throw FormatException(
+              'Each button in "buttons" must be an object, got ${raw.runtimeType}.',
+            );
+          }
+          return ButtonGroupButtonUnit.fromJson(raw);
+        })
+        .toList(growable: false);
+
+    return ButtonGroupControlUnit(
+      id: _readString(json, "id"),
+      dimension: _readUnitInterval(json, "dimension", exclusiveZero: true),
+      buttons: buttons,
+      toggleMode: _readBool(json, "toggle_mode"),
+      shape: json["shape"] == null
+          ? ControlButtonShape.circle
+          : ControlButtonShape.fromJson(json["shape"]),
+      xOffset: _readUnitInterval(json, "x_offset"),
+      yOffset: _readUnitInterval(json, "y_offset"),
+      xAnchor: _readAnchor(json, "x_anchor"),
+      yAnchor: _readAnchor(json, "y_anchor"),
+    );
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+    "id": id,
+    "type": type,
+    "dimension": dimension,
+    "x_offset": xOffset,
+    "y_offset": yOffset,
+    "x_anchor": xAnchor.jsonName,
+    "y_anchor": yAnchor.jsonName,
+    "buttons": buttons.map((button) => button.toJson()).toList(growable: false),
+    "toggle_mode": toggleMode,
+    "shape": shape.jsonName,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ButtonGroupControlUnit &&
+      other.id == id &&
+      other.dimension == dimension &&
+      other.xOffset == xOffset &&
+      other.yOffset == yOffset &&
+      other.xAnchor == xAnchor &&
+      other.yAnchor == yAnchor &&
+      other.toggleMode == toggleMode &&
+      other.shape == shape &&
+      _listEquals(other.buttons, buttons);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    dimension,
+    xOffset,
+    yOffset,
+    xAnchor,
+    yAnchor,
+    toggleMode,
+    shape,
+    Object.hashAll(buttons),
+  );
+}
+
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 String _readString(Map<String, dynamic> json, String field) {
@@ -648,6 +969,19 @@ bool _readBool(Map<String, dynamic> json, String field, {bool? fallback}) {
   }
 
   return raw;
+}
+
+/// Read the optional anchor, defaulting to [fallback] ([ControlAnchor.start]).
+ControlAnchor _readAnchor(
+  Map<String, dynamic> json,
+  String field, {
+  ControlAnchor fallback = ControlAnchor.start,
+}) {
+  final raw = json[field];
+
+  if (raw == null) return fallback;
+
+  return ControlAnchor.fromJson(raw, field: field);
 }
 
 double _readDouble(Map<String, dynamic> json, String field) {

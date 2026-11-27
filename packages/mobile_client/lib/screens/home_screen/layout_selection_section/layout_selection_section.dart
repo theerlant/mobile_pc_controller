@@ -12,35 +12,39 @@ class LayoutSelectionSection extends StatelessWidget {
   }
 
   Widget _sideMenu() {
-    return SizedBox(
-      width: rightContainerWidth,
-      child: Column(
-        spacing: AppSpacings.paddingMedium,
-        children: [
-          OutlinedButton(
-            onPressed: () {},
-            child: Column(
-              spacing: AppSpacings.paddingMedium,
-              children: [
-                Icon(PhosphorIconsRegular.pencil, size: 24.0),
-                const LabelText.item("New Layout", textAlign: .center),
-              ],
-            ),
-          ),
-          OutlinedButton(
-            onPressed: () {},
-            child: Column(
-              spacing: AppSpacings.paddingMedium,
-              children: [
-                Icon(PhosphorIconsRegular.downloadSimple, size: 24.0),
-                const LabelText.item("Import Layout", textAlign: .center),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    return SizedBox(width: rightContainerWidth);
   }
+
+  // Widget _sideMenu() {
+  //   return SizedBox(
+  //     width: rightContainerWidth,
+  //     child: Column(
+  //       spacing: AppSpacings.paddingMedium,
+  //       children: [
+  //         OutlinedButton(
+  //           onPressed: () {},
+  //           child: Column(
+  //             spacing: AppSpacings.paddingMedium,
+  //             children: [
+  //               Icon(PhosphorIconsRegular.pencil, size: 24.0),
+  //               const LabelText.item("New Layout", textAlign: .center),
+  //             ],
+  //           ),
+  //         ),
+  //         OutlinedButton(
+  //           onPressed: () {},
+  //           child: Column(
+  //             spacing: AppSpacings.paddingMedium,
+  //             children: [
+  //               Icon(PhosphorIconsRegular.downloadSimple, size: 24.0),
+  //               const LabelText.item("Import Layout", textAlign: .center),
+  //             ],
+  //           ),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 
   @override
   Widget build(BuildContext context) {

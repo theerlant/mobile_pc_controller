@@ -13,6 +13,19 @@ class LayoutsController extends ChangeNotifier {
   LayoutsState _state = const LayoutsLoading();
   LayoutsState get state => _state;
 
+  /// The loaded layout with [id], or `null` while layouts are still loading or
+  /// when no layout has that id.
+  ControlLayout? getLayoutById(String id) {
+    final state = _state;
+    if (state is! LayoutsReady) return null;
+
+    for (final layout in state.layouts) {
+      if (layout.id == id) return layout;
+    }
+
+    return null;
+  }
+
   bool _isBusy = false;
   bool get isBusy => _isBusy;
 
@@ -84,7 +97,8 @@ class LayoutsController extends ChangeNotifier {
 
   /// Transform layout exception to error string
   static String _describeError(Object error) => switch (error) {
-    ArgumentError(:final message) => 'Invalid layout: $message.',
+    ArgumentError(:final name, :final message) =>
+      'Invalid layout: $name $message.',
     IncompleteLayoutException() => ':Layout document is incomplete.',
     _ => error.toString(),
   };

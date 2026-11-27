@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_client/components/control_icon_data.dart';
 import 'package:mobile_client/domain/layouts/entities/control_exception.dart';
+import 'package:mobile_client/domain/layouts/entities/control_button_shape.dart';
 import 'package:mobile_client/domain/layouts/entities/control_icon.dart';
 import 'package:mobile_client/domain/layouts/entities/control_layout.dart';
 import 'package:mobile_client/domain/layouts/entities/control_unit.dart';
@@ -20,6 +21,8 @@ Map<String, dynamic> _layoutJson() => {
       "dimension": 0.25,
       "x_offset": 0.2,
       "y_offset": 0.7,
+      "x_anchor": "start",
+      "y_anchor": "start",
       "x_target": {
         "kind": "xinput_thumb",
         "stick": "left",
@@ -39,6 +42,8 @@ Map<String, dynamic> _layoutJson() => {
       "dimension": 0.2,
       "x_offset": 0.1,
       "y_offset": 0.8,
+      "x_anchor": "start",
+      "y_anchor": "end",
       "axis_target": {"kind": "generic_axis", "axis": "x", "inverted": false},
       "max_rotation_degree": 810.0,
       "return_to_center": true,
@@ -51,6 +56,8 @@ Map<String, dynamic> _layoutJson() => {
       "length": 0.3,
       "x_offset": 0.9,
       "y_offset": 0.5,
+      "x_anchor": "end",
+      "y_anchor": "start",
       "axis_target": {
         "kind": "xinput_trigger",
         "trigger": "right",
@@ -65,6 +72,8 @@ Map<String, dynamic> _layoutJson() => {
       "dimension": 0.08,
       "x_offset": 0.8,
       "y_offset": 0.3,
+      "x_anchor": "start",
+      "y_anchor": "start",
       "rotation": 0.0,
       "target_button": {"kind": "xinput_button", "button": "a"},
       "toggle_mode": false,
@@ -77,7 +86,38 @@ Map<String, dynamic> _layoutJson() => {
       "dimension": 0.15,
       "x_offset": 0.4,
       "y_offset": 0.8,
+      "x_anchor": "start",
+      "y_anchor": "start",
       "target": {"kind": "xinput_dpad"},
+    },
+    {
+      "id": "face_buttons",
+      "type": "button_group",
+      "dimension": 0.2,
+      "x_offset": 0.7,
+      "y_offset": 0.7,
+      "x_anchor": "start",
+      "y_anchor": "start",
+      "toggle_mode": false,
+      "shape": "circle",
+      "buttons": [
+        {
+          "target_button": {"kind": "xinput_button", "button": "y"},
+          "text_child": "Y",
+        },
+        {
+          "target_button": {"kind": "xinput_button", "button": "b"},
+          "text_child": "B",
+        },
+        {
+          "target_button": {"kind": "xinput_button", "button": "a"},
+          "text_child": "A",
+        },
+        {
+          "target_button": {"kind": "xinput_button", "button": "x"},
+          "text_child": "X",
+        },
+      ],
     },
   ],
 };
@@ -114,7 +154,7 @@ void main() {
     test('round-trips every control type', () {
       final layout = ControlLayout.fromJson(_layoutJson());
 
-      expect(layout.controls, hasLength(5));
+      expect(layout.controls, hasLength(6));
       expect(layout.id, "test_layout");
       expect(layout.icon, ControlIcon.gameController);
       expect(layout.customIconPath, isNull);
@@ -248,14 +288,14 @@ void main() {
         {"id": "broken", "type": "unknown"},
       ];
 
-      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 5));
+      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 6));
     });
 
     test('reports a non-object control entry', () {
       final json = _layoutJson();
       json["controls"] = [..._controlsOf(json), 42];
 
-      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 5));
+      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 6));
     });
 
     test('reports a control whose target is the wrong family', () {
@@ -269,12 +309,12 @@ void main() {
           "x_offset": 0.8,
           "y_offset": 0.3,
           "rotation": 0.0,
-          "target_button": {"kind": "generic_axis", "axis": "x"},
+          "target_button": {"kind": "xinput_dpad"},
           "toggle_mode": false,
         },
       ];
 
-      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 5));
+      expect(() => ControlLayout.fromJson(json), _parseFailure(index: 6));
     });
 
     test('reports a control with an unknown pedal orientation', () {
@@ -328,7 +368,7 @@ void main() {
         ControlLayout.fromJson(json);
         fail("expected an IncompleteLayoutException");
       } on IncompleteLayoutException catch (e) {
-        expect(e.failedControls.single.index, 5);
+        expect(e.failedControls.single.index, 6);
         expect(e.failedControls.single.reason, contains("duplicate"));
         expect(e.failedControls.single.reason, contains("stick_left"));
       }
@@ -354,6 +394,48 @@ void main() {
       }
     });
 
+    test('reports an unknown or non-string anchor', () {
+      for (final field in ["x_anchor", "y_anchor"]) {
+        for (final anchor in ["middle", 1, true]) {
+          final json = _layoutJson();
+          _controlAt(json, 0)[field] = anchor;
+
+          expect(
+            () => ControlLayout.fromJson(json),
+            _parseFailure(index: 0),
+            reason: '$field = $anchor',
+          );
+        }
+      }
+    });
+
+    test('defaults missing anchors to start', () {
+      final json = _layoutJson();
+      _controlAt(json, 0).remove("x_anchor");
+      _controlAt(json, 0).remove("y_anchor");
+
+      final control = ControlLayout.fromJson(json).controls.first;
+
+      expect(control.xAnchor, ControlAnchor.start);
+      expect(control.yAnchor, ControlAnchor.start);
+    });
+
+    test('round-trips every anchor combination', () {
+      for (final xAnchor in ControlAnchor.values) {
+        for (final yAnchor in ControlAnchor.values) {
+          final json = _layoutJson();
+          _controlAt(json, 0)["x_anchor"] = xAnchor.jsonName;
+          _controlAt(json, 0)["y_anchor"] = yAnchor.jsonName;
+
+          final layout = ControlLayout.fromJson(json);
+
+          expect(layout.controls.first.xAnchor, xAnchor);
+          expect(layout.controls.first.yAnchor, yAnchor);
+          expect(layout.toJson(), json);
+        }
+      }
+    });
+
     test('reports every failed control in one pass', () {
       final json = _layoutJson();
       json["controls"] = [
@@ -366,9 +448,9 @@ void main() {
         ControlLayout.fromJson(json);
         fail("expected an IncompleteLayoutException");
       } on IncompleteLayoutException catch (e) {
-        expect(e.failedControls.map((failure) => failure.index), [5, 6]);
-        expect(e.toString(), contains("[5]"));
+        expect(e.failedControls.map((failure) => failure.index), [6, 7]);
         expect(e.toString(), contains("[6]"));
+        expect(e.toString(), contains("[7]"));
       }
     });
 
@@ -395,6 +477,45 @@ void main() {
 
       expect(button.iconChild, ControlIcon.arrowUp);
       expect(reparsed.toJson(), json);
+    });
+
+    test('round-trips a button driving a trigger', () {
+      final json = _layoutJson();
+      _controlAt(json, 3)["target_button"] = {
+        "kind": "xinput_trigger",
+        "trigger": "left",
+        "inverted": false,
+      };
+
+      final layout = ControlLayout.fromJson(json);
+      final button = layout.controls.whereType<ButtonControlUnit>().single;
+
+      expect(
+        button.targetButton,
+        const XInputTriggerTarget(XInputTrigger.left),
+      );
+      expect(layout.toJson(), json);
+    });
+
+    test('round-trips a button driving an axis', () {
+      for (final targetJson in [
+        {"kind": "generic_axis", "axis": "rz", "inverted": true},
+        {
+          "kind": "xinput_thumb",
+          "stick": "left",
+          "axis": "y",
+          "inverted": false,
+        },
+      ]) {
+        final json = _layoutJson();
+        _controlAt(json, 3)["target_button"] = targetJson;
+
+        final layout = ControlLayout.fromJson(json);
+        final button = layout.controls.whereType<ButtonControlUnit>().single;
+
+        expect(button.targetButton.toJson(), targetJson);
+        expect(layout.toJson(), json);
+      }
     });
   });
 
@@ -535,7 +656,7 @@ void main() {
       final copy = parsed().copyWith(name: "Renamed");
 
       expect(copy.name, "Renamed");
-      expect(copy.controls, hasLength(5));
+      expect(copy.controls, hasLength(6));
       expect(
         () => copy.controls.add(copy.controls.first),
         throwsUnsupportedError,
@@ -608,14 +729,17 @@ void main() {
 
   group('ButtonShape', () {
     test('parses every known shape', () {
-      for (final shape in ButtonShape.values) {
-        expect(ButtonShape.fromJson(shape.jsonName), shape);
+      for (final shape in ControlButtonShape.values) {
+        expect(ControlButtonShape.fromJson(shape.jsonName), shape);
       }
     });
 
     test('throws on an unknown shape', () {
-      expect(() => ButtonShape.fromJson("triangle"), throwsFormatException);
-      expect(() => ButtonShape.fromJson(null), throwsFormatException);
+      expect(
+        () => ControlButtonShape.fromJson("triangle"),
+        throwsFormatException,
+      );
+      expect(() => ControlButtonShape.fromJson(null), throwsFormatException);
     });
   });
 
@@ -649,6 +773,26 @@ void main() {
     });
   });
 
+  group('ControlAnchor', () {
+    test('parses every known value', () {
+      for (final anchor in ControlAnchor.values) {
+        expect(ControlAnchor.fromJson(anchor.jsonName), anchor);
+      }
+    });
+
+    test('JSON names are unique', () {
+      final names = ControlAnchor.values.map((anchor) => anchor.jsonName);
+
+      expect(names.toSet(), hasLength(ControlAnchor.values.length));
+    });
+
+    test('throws on an unknown or non-string value', () {
+      expect(() => ControlAnchor.fromJson("middle"), throwsFormatException);
+      expect(() => ControlAnchor.fromJson(null), throwsFormatException);
+      expect(() => ControlAnchor.fromJson(1), throwsFormatException);
+    });
+  });
+
   group('PedalOrientation', () {
     test('parses every known value', () {
       for (final orientation in PedalOrientation.values) {
@@ -671,6 +815,125 @@ void main() {
       );
 
       expect(names.toSet(), hasLength(PedalOrientation.values.length));
+    });
+  });
+
+  group('ButtonGroupControlUnit', () {
+    Map<String, dynamic> buttonGroupJson({
+      List<Map<String, dynamic>>? buttons,
+    }) => {
+      "id": "group",
+      "type": "button_group",
+      "dimension": 0.2,
+      "x_offset": 0.5,
+      "y_offset": 0.5,
+      "x_anchor": "start",
+      "y_anchor": "start",
+      "toggle_mode": false,
+      "shape": "circle",
+      "buttons":
+          buttons ??
+          [
+            {
+              "target_button": {"kind": "xinput_button", "button": "a"},
+              "text_child": "A",
+            },
+          ],
+    };
+
+    test('round-trips through JSON', () {
+      final json = buttonGroupJson(
+        buttons: [
+          for (var i = 0; i < 4; i++)
+            {
+              "target_button": {"kind": "generic_button", "index": i},
+              "text_child": "${i + 1}",
+            },
+        ],
+      );
+
+      final unit = ControlUnit.fromJson(json) as ButtonGroupControlUnit;
+
+      expect(unit.buttons, hasLength(4));
+      expect(unit.toJson(), json);
+      expect(ControlUnit.fromJson(unit.toJson()).toJson(), unit.toJson());
+    });
+
+    test('supports 1 to 4 buttons', () {
+      for (final count in [1, 2, 3, 4]) {
+        final buttons = List.generate(
+          count,
+          (i) => {
+            "target_button": {"kind": "generic_button", "index": i},
+          },
+        );
+        final unit = ControlUnit.fromJson(
+          buttonGroupJson(buttons: buttons),
+        ) as ButtonGroupControlUnit;
+        expect(unit.buttons, hasLength(count));
+        expect(unit.toJson()["buttons"], hasLength(count));
+      }
+    });
+
+    test('rejects empty or oversized button groups', () {
+      for (final buttons in [
+        <Map<String, dynamic>>[],
+        List.generate(
+          5,
+          (i) => {
+            "target_button": {"kind": "generic_button", "index": i},
+          },
+        ),
+      ]) {
+        expect(
+          () => ControlUnit.fromJson(buttonGroupJson(buttons: buttons)),
+          throwsFormatException,
+        );
+      }
+    });
+
+    test('rejects missing or non-list buttons', () {
+      final missing = buttonGroupJson();
+      missing.remove("buttons");
+      expect(() => ControlUnit.fromJson(missing), throwsFormatException);
+
+      final wrongType = buttonGroupJson();
+      wrongType["buttons"] = "nope";
+      expect(() => ControlUnit.fromJson(wrongType), throwsFormatException);
+    });
+
+    test('rejects invalid button entry', () {
+      expect(
+        () => ControlUnit.fromJson(
+          buttonGroupJson(
+            buttons: [
+              {
+                "target_button": {"kind": "xinput_dpad"},
+              },
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('validate rejects blank text', () {
+      expect(
+        () => ButtonGroupControlUnit(
+          id: "g",
+          dimension: 0.2,
+          buttons: [
+            ButtonGroupButtonUnit(
+              targetButton: const XInputButtonTarget(XInputButton.a),
+              textChild: " ",
+            ),
+          ],
+          toggleMode: false,
+          xOffset: 0.5,
+          yOffset: 0.5,
+        ).validate(),
+        throwsArgumentError,
+      );
     });
   });
 }
