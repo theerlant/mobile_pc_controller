@@ -21,7 +21,12 @@ final class AppServices {
 
     try {
       // Pad controls load their sounds as soon as they mount.
-      await SoLoud.instance.init(channels: .mono, lowLatency: true);
+      await SoLoud.instance.init(
+        channels: .mono,
+        bufferSize: 1024,
+
+        lowLatency: true,
+      );
       return AppServices(server: server, controller: controller);
     } catch (_) {
       controller.dispose();

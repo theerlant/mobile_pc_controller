@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile_client/app/v1_override.dart';
 import 'package:mobile_client/components/control_icon_data.dart';
 import 'package:mobile_client/controller/layouts/layouts_controller.dart';
 import 'package:mobile_client/controller/layouts/layouts_state.dart';
@@ -125,29 +127,31 @@ class _ControllerLayoutEntry extends StatelessWidget {
     }
 
     // Button to open edit mode screen
-    if (!layout.builtin) {
-      menuChildren.add(MenuItemButton(onPressed: () {}, child: Text("Edit")));
-    }
+    if (!isVersion1) {
+      if (!layout.builtin) {
+        menuChildren.add(MenuItemButton(onPressed: () {}, child: Text("Edit")));
+      }
 
-    // Button to duplicate the layout
-    menuChildren.add(
-      MenuItemButton(
-        onPressed: () {
-          controller.duplicate(layout);
-        },
-        child: Text("Clone"),
-      ),
-    );
-
-    if (!layout.builtin) {
+      // Button to duplicate the layout
       menuChildren.add(
         MenuItemButton(
           onPressed: () {
-            controller.delete(layout);
+            controller.duplicate(layout);
           },
-          child: Text("Delete", style: AppTextStyles.error),
+          child: Text("Clone"),
         ),
       );
+
+      if (!layout.builtin) {
+        menuChildren.add(
+          MenuItemButton(
+            onPressed: () {
+              controller.delete(layout);
+            },
+            child: Text("Delete", style: AppTextStyles.error),
+          ),
+        );
+      }
     }
 
     return MenuAnchor(
@@ -258,7 +262,7 @@ class _ControllerLayoutEntry extends StatelessWidget {
                 _layoutAuthor(),
                 const SizedBox(width: AppSpacings.paddingXLarge),
                 FilledButton.tonal(
-                  onPressed: () {},
+                  onPressed: () => context.go("/controller/${layout.id}"),
                   style: ButtonStyle(
                     shape: WidgetStateOutlinedBorder.resolveWith(
                       (_) => const RoundedRectangleBorder(

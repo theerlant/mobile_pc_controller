@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mobile_client/app/app_services_scope.dart';
-import 'package:mobile_client/components/pulsing_light_dot.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_client/services/server.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
 
 /// Popup shown while the pairing handshake with a desktop is in flight.

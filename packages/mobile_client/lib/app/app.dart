@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_client/app/app_route.dart';
 import 'package:mobile_client/controller/layouts/layouts_controller.dart';
 import 'package:mobile_client/data/layouts/layouts_repository_impl.dart';
 import 'package:mobile_client/domain/layouts/i_layouts_repository.dart';
 import 'package:mobile_client/domain/layouts/layouts_dependencies.dart';
 import 'package:mobile_client/domain/layouts/layouts_scope.dart';
-import 'package:mobile_client/screens/home_screen/home_screen.dart';
-import 'package:mobile_client/screens/permission_gate.dart';
 import 'package:ui/ui.dart';
 
 /// App shell shown once [AppServices] are ready.
@@ -43,13 +42,10 @@ class _AppState extends State<App> {
     return LayoutsScope(
       dependencies: dependencies,
       controller: controller,
-      child: MaterialApp(
+      child: MaterialApp.router(
         themeMode: ThemeMode.dark,
         darkTheme: AppTheme.darkTheme,
-        home: const Scaffold(
-          backgroundColor: AppColors.background,
-          body: PermissionGate(child: HomeScreen()),
-        ),
+        routerConfig: appRouter,
       ),
     );
   }

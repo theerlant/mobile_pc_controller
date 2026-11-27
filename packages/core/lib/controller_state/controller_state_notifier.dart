@@ -173,7 +173,7 @@ class ControllerStateNotifier extends ChangeNotifier {
   }
 
   /// Helper methods that automatically changes a single XInput button.
-  void _setXInputButton(int mask, bool state) {
+  void setXInputButton(int mask, bool state) {
     var (newButtons, changed) = setBitMask(
       _state.xinputState.buttons,
       mask,
@@ -189,17 +189,17 @@ class ControllerStateNotifier extends ChangeNotifier {
   }
 
   void setXInputLeftShoulder(bool state) =>
-      _setXInputButton(xinputLeftShoulderMask, state);
+      setXInputButton(xinputLeftShoulderMask, state);
 
   void setXInputRightShoulder(bool state) =>
-      _setXInputButton(xinputRightShoulderMask, state);
+      setXInputButton(xinputRightShoulderMask, state);
 
-  void setXInputStart(bool state) => _setXInputButton(xinputStartMask, state);
-  void setXInputBack(bool state) => _setXInputButton(xinputBackMask, state);
-  void setXInputA(bool state) => _setXInputButton(xinputAMask, state);
-  void setXInputB(bool state) => _setXInputButton(xinputBMask, state);
-  void setXInputX(bool state) => _setXInputButton(xinputXMask, state);
-  void setXInputY(bool state) => _setXInputButton(xinputYMask, state);
+  void setXInputStart(bool state) => setXInputButton(xinputStartMask, state);
+  void setXInputBack(bool state) => setXInputButton(xinputBackMask, state);
+  void setXInputA(bool state) => setXInputButton(xinputAMask, state);
+  void setXInputB(bool state) => setXInputButton(xinputBMask, state);
+  void setXInputX(bool state) => setXInputButton(xinputXMask, state);
+  void setXInputY(bool state) => setXInputButton(xinputYMask, state);
 
-  void setXInputGuide(bool state) => _setXInputButton(xinputGuideMask, state);
+  void setXInputGuide(bool state) => setXInputButton(xinputGuideMask, state);
 }
