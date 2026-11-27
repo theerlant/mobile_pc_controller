@@ -126,7 +126,7 @@ const _targetKinds = [
 ];
 
 /// A target that accepts a normalized continuous value.
-sealed class ContinuousTarget extends ControlTarget {
+sealed class ContinuousTarget extends ControlTarget implements PressTarget {
   const ContinuousTarget({this.inverted = false});
 
   /// Whether the incoming value is negated before it is applied.
@@ -136,8 +136,18 @@ sealed class ContinuousTarget extends ControlTarget {
   TargetRange get range;
 }
 
+/// A target that a press/release control can drive with a binary state.
+///
+/// [ButtonTarget]s are written directly. [ContinuousTarget]s (generic axes,
+/// thumbstick axes and triggers) get full deflection (`1.0`) while pressed and
+/// their resting value (`0.0`) when released; inversion still applies, so an
+/// inverted axis is driven to `-1.0`.
+sealed class PressTarget implements ControlTarget {
+  const PressTarget();
+}
+
 /// A target that accepts a boolean press state.
-sealed class ButtonTarget extends ControlTarget {
+sealed class ButtonTarget extends ControlTarget implements PressTarget {
   const ButtonTarget();
 }
 
@@ -274,7 +284,8 @@ final class XInputThumbTarget extends ContinuousTarget {
 }
 
 /// Drives one XInput trigger.
-final class XInputTriggerTarget extends ContinuousTarget {
+final class XInputTriggerTarget extends ContinuousTarget
+    implements PressTarget {
   static const kind = 'xinput_trigger';
 
   final XInputTrigger trigger;

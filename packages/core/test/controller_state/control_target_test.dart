@@ -78,6 +78,34 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('accepts button and continuous targets as press targets', () {
+      const targets = <PressTarget>[
+        GenericButtonTarget(3),
+        XInputButtonTarget(XInputButton.a),
+        GenericAxisTarget(GenericAxis.x),
+        GenericAxisTarget(GenericAxis.rz, inverted: true),
+        XInputThumbTarget(XInputThumbstick.left, ThumbstickAxis.y),
+        XInputTriggerTarget(XInputTrigger.left),
+      ];
+
+      for (final target in targets) {
+        expect(
+          parseControlTarget<PressTarget>(
+            target.toJson(),
+            field: 'target_button',
+          ),
+          target,
+        );
+      }
+
+      expect(
+        () => parseControlTarget<PressTarget>({
+          'kind': 'xinput_dpad',
+        }, field: 'target_button'),
+        throwsFormatException,
+      );
+    });
   });
 
   group('XInputButton', () {
