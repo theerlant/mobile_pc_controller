@@ -21,7 +21,7 @@ void main() {
     late final VjoyInterfaceFFI ffi;
     bool isInstalled = false;
 
-    setUpAll(() {
+    setUpAll(() async {
       try {
         vjoy = Vjoy.fromRegistry();
         ffi = vjoy.ffi;
@@ -31,13 +31,21 @@ void main() {
         if (!ffi.vJoyEnabled()) {
           final configPath = vjoy.configExePath;
           if (File(configPath).existsSync()) {
-            final adminLaunched = runProcess(
-              configPath,
-              parameters: 'enable on',
-            );
-            if (adminLaunched) {
+            try {
+              await runProcessAndWait(
+                configPath,
+                asAdmin: true,
+                parameters: 'enable on',
+                workingDirectory: vjoy.dllLocation,
+                showWindow: false,
+                timeout: const Duration(seconds: 30),
+              );
               // Allow a brief moment for the driver service to update state
-              sleep(const Duration(seconds: 3));
+              await Future<void>.delayed(const Duration(seconds: 3));
+            } on Exception catch (error) {
+              // Elevation is interactive; if it was denied or timed out the
+              // live tests below report the disabled driver state instead.
+              stdout.writeln('Could not enable vJoy: $error');
             }
           }
         }

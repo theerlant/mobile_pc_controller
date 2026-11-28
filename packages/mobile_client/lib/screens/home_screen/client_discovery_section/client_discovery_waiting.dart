@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
 
@@ -24,16 +22,13 @@ class _ClientDiscoveryWaitingState extends State<ClientDiscoveryWaiting> {
           duration: const Duration(seconds: 6),
           repeatMode: .restart,
           builder: (context, progress, child) {
-            return Transform.rotate(
-              angle: progress * (math.pi * 2),
-              child: CustomPaint(
-                painter: LoadingPainter(
-                  progress,
-                  radius: 0.5,
-                  circularness: 0.7,
-                ),
-                size: Size.square(200),
+            return CustomPaint(
+              painter: LoadingPainter(
+                progress,
+                radius: 0.5,
+                circularness: 0.7,
               ),
+              size: Size.square(200),
             );
           },
         ),

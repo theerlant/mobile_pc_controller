@@ -1,4 +1,4 @@
-import 'package:desktop_client/main.dart';
+import 'package:desktop_client/app/main_window.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
@@ -71,8 +71,7 @@ class _DeviceNameState extends State<DeviceName> {
                   Expanded(
                     child: Container(
                       decoration: AppBorders.field,
-                      padding:
-                          AppSpacings.edgeInsetsSymmetricMediumRegular,
+                      padding: AppSpacings.edgeInsetsSymmetricMediumRegular,
                       child: TextField(
                         controller: _controller,
                         readOnly: !_editMode,

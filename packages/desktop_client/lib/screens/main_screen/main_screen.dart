@@ -1,4 +1,4 @@
-import 'package:desktop_client/main.dart';
+import 'package:desktop_client/app/main_window.dart';
 import 'package:desktop_client/screens/main_screen/components/network_interfaces.dart';
 import 'package:desktop_client/screens/main_screen/components/port_configurator.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/connection_section.dart';
@@ -28,41 +28,41 @@ class MainScreen extends StatelessWidget {
       child: Column(
         spacing: AppSpacings.paddingLarge,
         children: [
-            /// Device name and editor
-            DeviceName(),
+          /// Device name and editor
+          DeviceName(),
 
-            /// IP Address and port
-            Expanded(
-              child: AppCard(
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Padding(
-                        padding: AppSpacings.edgeInsetsLarge,
-                        child: NetworkInterfaceList(
-                          interfaces: provider.connectedInterfaces,
-                        ),
+          /// IP Address and port
+          Expanded(
+            child: AppCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Padding(
+                      padding: AppSpacings.edgeInsetsLarge,
+                      child: NetworkInterfaceList(
+                        interfaces: provider.connectedInterfaces,
                       ),
                     ),
-                    AppDividers.vertical,
+                  ),
+                  AppDividers.vertical,
 
-                    /// Port Card
-                    Flexible(
-                      child: Padding(
-                        padding: AppSpacings.edgeInsetsLarge,
-                        child: PortConfigurator(),
-                      ),
+                  /// Port Card
+                  Flexible(
+                    child: Padding(
+                      padding: AppSpacings.edgeInsetsLarge,
+                      child: PortConfigurator(),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+          ),
 
-            /// Bottom card (connection)
-            const ConnectionSection(),
-          ],
-        ),
-      );
+          /// Bottom card (connection)
+          const ConnectionSection(),
+        ],
+      ),
+    );
   }
 }

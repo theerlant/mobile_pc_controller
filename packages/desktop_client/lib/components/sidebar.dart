@@ -9,95 +9,96 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final expanded = MediaQuery.sizeOf(context).width > 1100;
-
-    final child = Container(
+    return Container(
       height: double.infinity,
-      padding: AppSpacings.edgeInsetsLarge,
+      padding: AppSpacings.edgeInsetsMedium,
       child: Column(
         spacing: AppSpacings.paddingMedium,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          responsiveSidebarButton(
+          sidebarButton(
+            "Home",
+            onPressed: () {},
+            icon: PhosphorIconsRegular.house,
+            active: true,
+          ),
+          sidebarButton(
             "Settings",
             onPressed: () {},
             icon: PhosphorIconsRegular.gearSix,
-            expanded: expanded,
           ),
-          responsiveSidebarButton(
+          sidebarButton(
             "Test Input",
             onPressed: () {},
             icon: PhosphorIconsRegular.gameController,
-            expanded: expanded,
           ),
-          responsiveSidebarButton(
+          sidebarButton(
             "Guide",
             onPressed: () {},
             icon: PhosphorIconsRegular.question,
-            expanded: expanded,
           ),
           Spacer(),
-          responsiveSidebarButton(
+          sidebarButton(
             "Support",
             onPressed: () {},
             icon: PhosphorIconsRegular.coffee,
-            expanded: expanded,
           ),
-          responsiveSidebarButton(
+          sidebarButton(
             "About",
             onPressed: () {},
             icon: PhosphorIconsRegular.info,
-            expanded: expanded,
           ),
         ],
       ),
     );
-
-    return (flex != null && flex! > 0 && expanded)
-        ? Flexible(flex: flex!, fit: FlexFit.tight, child: child)
-        : SizedBox(width: expanded ? 250 : null, child: child);
   }
 }
 
-Widget responsiveSidebarButton(
+Widget sidebarButton(
   String label, {
   required void Function() onPressed,
+  bool active = false,
   required IconData icon,
-  bool expanded = false,
 }) {
-  return expanded
-      ? SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: onPressed,
-            style: TextButton.styleFrom(
-              // Fill the full Column width (given by the widest item via
-              // CrossAxisAlignment.stretch) and left-align the content so
-              // short labels still get a full-width InkWell overlay.
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(
-                vertical: AppSpacings.paddingLarge,
-                horizontal: AppSpacings.paddingMedium,
-              ),
-            ),
-            child: Row(
-              spacing: AppSpacings.paddingMedium,
-              mainAxisSize: MainAxisSize.max,
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(icon, size: 28.0),
-                BodyText(label),
-              ],
-            ),
+  const pad = EdgeInsets.symmetric(
+    vertical: AppSpacings.paddingMedium,
+    horizontal: AppSpacings.paddingSmall,
+  );
+
+  final child = SizedBox(
+    width: double.infinity,
+    child: Padding(
+      padding: pad,
+      child: Column(
+        spacing: AppSpacings.paddingMedium,
+        mainAxisSize: MainAxisSize.max,
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, size: 28.0),
+          LabelText.detail(label, textAlign: .center),
+        ],
+      ),
+    ),
+  );
+
+  return active
+      ? Container(
+          decoration: BoxDecoration(
+            color: AppColors.surfaceBrighter,
+            borderRadius: AppBorders.radiusMedium,
+            border: AppBorders.cardBorder,
           ),
+          child: child,
         )
-      : PositionedTooltip(
-          label,
-          child: IconButton(
-            onPressed: onPressed,
-            icon: Icon(icon),
-            iconSize: 28.0,
+      : TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            // Fill the full Column width (given by the widest item via
+            // CrossAxisAlignment.stretch) and left-align the content so
+            // short labels still get a full-width InkWell overlay.
+            alignment: Alignment.centerLeft,
           ),
+          child: child,
         );
 }

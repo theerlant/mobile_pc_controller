@@ -1,4 +1,4 @@
-import 'package:desktop_client/main.dart';
+import 'package:desktop_client/app/main_window.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/items/connection_connected.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/items/connection_connecting.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/items/connection_pending.dart';
@@ -60,7 +60,10 @@ class ConnectionSection extends StatelessWidget {
                   child: child,
                 );
               },
-              child: KeyedSubtree(key: ValueKey(child.runtimeType), child: child),
+              child: KeyedSubtree(
+                key: ValueKey(child.runtimeType),
+                child: child,
+              ),
             ),
           ),
         );

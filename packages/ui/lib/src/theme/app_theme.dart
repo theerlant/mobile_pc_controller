@@ -87,7 +87,7 @@ abstract final class AppTheme {
           (_) => AppColors.surfaceBrighter,
         ),
         shape: WidgetStateOutlinedBorder.resolveWith(
-          (_) => RoundedRectangleBorder(borderRadius: AppBorders.radiusLarge),
+          (_) => RoundedRectangleBorder(borderRadius: AppBorders.radiusMedium),
         ),
       ),
     ),

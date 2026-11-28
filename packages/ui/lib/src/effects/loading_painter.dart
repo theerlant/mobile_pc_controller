@@ -7,7 +7,9 @@ import '../theme/app_colors.dart';
 class LoadingPainter extends CustomPainter {
   const new(this.progress, {this.radius = 0.6, this.circularness = 0.5});
 
+  /// Animation progress in `[0, 1]`. One full turn per unit.
   final double progress;
+
   final double radius;
 
   /// Sweeping gradient angles. `1` means the sweep covers the entire circle.
@@ -15,38 +17,57 @@ class LoadingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Rect rect = Offset.zero & size;
+    if (size.isEmpty) return;
 
-    final sweepGrad = SweepGradient(
+    final Rect rect = Offset.zero & size;
+    final double side = size.longestSide;
+
+    // Paint the effect in a square, then stretch it over the whole canvas so
+    // the glow follows the card's aspect ratio. Only the gradient rotates,
+    // never the square itself, so no square edge can cut through the effect.
+    canvas.save();
+    canvas.translate(rect.center.dx, rect.center.dy);
+    canvas.scale(size.width / side, size.height / side);
+    canvas.translate(-side / 2, -side / 2);
+
+    final Rect square = Rect.fromLTWH(0, 0, side, side);
+
+    final SweepGradient sweepGrad = SweepGradient(
       colors: const [
         Colors.transparent,
         AppColors.primary,
         AppColors.primary,
         Colors.transparent,
       ],
-      stops: const [0.0, 0.4, 0.6, 1],
-      startAngle: 0.0,
+      stops: const [0.0, 0.4, 0.6, 1.0],
       endAngle: math.pi * 2 * circularness,
+      transform: GradientRotation(progress * math.pi * 2),
     );
 
-    final radialGrad = RadialGradient(
-      colors: [Colors.transparent, Colors.black87],
+    final RadialGradient radialGrad = RadialGradient(
+      colors: const [Colors.transparent, Colors.black45],
       radius: radius,
-      stops: [0.3, 1.0],
+      stops: const [0.3, 1.0],
     );
 
-    canvas.saveLayer(rect, Paint());
-    // Draw color gradient first
-    canvas.drawRect(rect, Paint()..shader = sweepGrad.createShader(rect));
+    canvas.saveLayer(square, Paint());
+    // Draw the colored sweep first, then keep only the part inside the
+    // radial falloff (`dstIn` uses the source alpha as a mask).
+    canvas.drawRect(square, Paint()..shader = sweepGrad.createShader(square));
     canvas.drawRect(
-      rect,
+      square,
       Paint()
-        ..shader = radialGrad.createShader(rect)
+        ..shader = radialGrad.createShader(square)
         ..blendMode = .dstIn,
     );
+    canvas.restore();
+
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(LoadingPainter old) => old.progress != progress;
+  bool shouldRepaint(LoadingPainter old) =>
+      old.progress != progress ||
+      old.radius != radius ||
+      old.circularness != circularness;
 }

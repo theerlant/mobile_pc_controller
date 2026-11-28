@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:desktop_client/main.dart';
+import 'package:desktop_client/app/main_window.dart';
 import 'package:desktop_client/services/client.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
@@ -77,20 +77,14 @@ class _PopulatedSnackbarsState extends State<PopulatedSnackbars>
         child: GestureDetector(
           onTap: () => _dismissToast(),
           child: FadeTransition(
-            opacity: CurvedAnimation(
-              parent: controller,
-              curve: Curves.easeOut,
-            ),
+            opacity: CurvedAnimation(parent: controller, curve: Curves.easeOut),
             child: SlideTransition(
               position:
                   Tween<Offset>(
                     begin: const Offset(0.3, 0.0),
                     end: Offset.zero,
                   ).animate(
-                    CurvedAnimation(
-                      parent: controller,
-                      curve: Curves.easeOut,
-                    ),
+                    CurvedAnimation(parent: controller, curve: Curves.easeOut),
                   ),
               child: Material(
                 color: AppColors.surface,

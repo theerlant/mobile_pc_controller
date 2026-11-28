@@ -153,7 +153,31 @@ class Vjoy {
     }
 
     if (asAdmin) {
-      return runProcess(configExePath, parameters: parameters);
+      try {
+        final exitCode = await runProcessAndWait(
+          configExePath,
+          asAdmin: true,
+          parameters: parameters,
+          workingDirectory: dllLocation,
+          showWindow: false,
+        );
+        if (exitCode != 0) {
+          throw VjoyConfigException(
+            'vJoyConfig.exe "$parameters" exited with code $exitCode',
+            exitCode,
+          );
+        }
+        return true;
+      } on RunAsAdminException catch (error) {
+        if (error.isCancelled) {
+          throw const VjoyConfigException(
+            'elevation was cancelled in the UAC prompt',
+          );
+        }
+        throw VjoyConfigException(
+          'could not start elevated vJoyConfig.exe (error ${error.errorCode})',
+        );
+      }
     } else {
       final parts = parameters
           .split(' ')

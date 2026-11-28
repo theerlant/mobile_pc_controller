@@ -14,6 +14,9 @@ enum LabelTextVariant {
 
   /// [AppTextStyles.itemLabel] (muted per-item labels).
   item,
+
+  /// [AppTextStyles.detailLabel]
+  detail,
 }
 
 class LabelText extends StatelessWidget {
@@ -59,15 +62,22 @@ class LabelText extends StatelessWidget {
     this.softWrap,
   }) : variant = LabelTextVariant.item;
 
+  const LabelText.detail(
+    this.data, {
+    super.key,
+    this.color,
+    this.textAlign,
+    this.maxLines,
+    this.overflow,
+    this.softWrap,
+  }) : variant = LabelTextVariant.detail;
+
   /// Resolves the [TextStyle] for [variant], before [color] is applied.
-  static TextStyle styleOf(LabelTextVariant variant) {
-    switch (variant) {
-      case LabelTextVariant.section:
-        return AppTextStyles.sectionLabel;
-      case LabelTextVariant.item:
-        return AppTextStyles.itemLabel;
-    }
-  }
+  static TextStyle styleOf(LabelTextVariant variant) => switch (variant) {
+    .section => AppTextStyles.sectionLabel,
+    .item => AppTextStyles.itemLabel,
+    .detail => AppTextStyles.detailLabel,
+  };
 
   @override
   Widget build(BuildContext context) {

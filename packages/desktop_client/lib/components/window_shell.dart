@@ -11,7 +11,7 @@ class WindowShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Sidebar(flex: 1),
+        SizedBox(width: 120.0, child: Sidebar(flex: 1)),
         Expanded(
           flex: 5,
           child: Container(

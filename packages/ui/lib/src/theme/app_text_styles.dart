@@ -49,6 +49,13 @@ abstract final class AppTextStyles {
     letterSpacing: 0.5,
   );
 
+  static TextStyle get detailLabel => GoogleFonts.cantarell(
+    fontWeight: FontWeight.bold,
+    color: AppColors.labelText,
+    fontSize: 13.0,
+    letterSpacing: 0.4,
+  );
+
   static TextStyle get deviceName => GoogleFonts.cantarell(fontSize: 24.0);
 
   static StrutStyle get deviceNameStrut => StrutStyle.fromTextStyle(deviceName);

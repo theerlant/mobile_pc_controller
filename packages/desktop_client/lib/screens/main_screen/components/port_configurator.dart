@@ -1,4 +1,4 @@
-import 'package:desktop_client/main.dart';
+import 'package:desktop_client/app/main_window.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
 
@@ -22,14 +22,8 @@ class _PortConfiguratorState extends State<PortConfigurator> {
 
     return Stack(
       children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          child: const LabelText.section("PORT"),
-        ),
-        Center(
-          child: BodyText.display(provider.client.port.toString()),
-        ),
+        Positioned(top: 0, left: 0, child: const LabelText.section("PORT")),
+        Center(child: BodyText.display(provider.client.port.toString())),
       ],
     );
   }
