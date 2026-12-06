@@ -1,4 +1,4 @@
-import 'package:desktop_client/app/main_window.dart';
+import 'package:desktop_client/app/app_root_provider.dart';
 import 'package:desktop_client/screens/main_screen/components/network_interfaces.dart';
 import 'package:desktop_client/screens/main_screen/components/port_configurator.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/connection_section.dart';

@@ -1,16 +1,19 @@
 import 'dart:io';
 
+import 'package:desktop_client/app/app_window.dart';
 import 'package:desktop_client/components/populated_snackbars.dart';
-import 'package:desktop_client/components/window_shell.dart';
-import 'package:desktop_client/components/window_titlebar.dart';
+import 'package:desktop_client/components/sidebar.dart';
 import 'package:desktop_client/screens/main_screen/main_screen.dart';
 import 'package:desktop_client/services/client.dart';
 import 'package:desktop_client/services/controller_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:ui/ui.dart';
 
-class MainWindow extends StatelessWidget {
-  const MainWindow({
+import 'app_root_provider.dart';
+
+/// Main window shell: sidebar navigation plus the main screen content.
+class MainShell extends StatelessWidget {
+  const MainShell({
     super.key,
     required this.client,
     required this.controller,
@@ -32,47 +35,36 @@ class MainWindow extends StatelessWidget {
       client: client,
       controller: controller,
       connectedInterfaces: connectedInterfaces,
-      child: Scaffold(
-        appBar: const WindowTitlebar(),
-        body: WindowShell(
-          child: Stack(
-            children: [
-              const PopulatedSnackbars(),
-              const Positioned.fill(child: MainScreen()),
-            ],
-          ),
+      child: AppWindow(
+        child: Row(
+          children: [
+            SizedBox(width: 120.0, child: Sidebar(flex: 1)),
+            Expanded(
+              flex: 5,
+              child: Container(
+                width: double.infinity,
+                height: double.infinity,
+                decoration: AppBorders.cardSurface.copyWith(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.only(
+                    topLeft: AppBorders.radiusLarge.topLeft,
+                  ),
+                  border: BoxBorder.fromLTRB(
+                    top: AppBorders.cardBorderSide,
+                    left: AppBorders.cardBorderSide,
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    const PopulatedSnackbars(),
+                    const Positioned.fill(child: MainScreen()),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
-  }
-}
-
-class AppRootProvider extends InheritedWidget {
-  // Global instance of [Client]
-  final Client client;
-
-  // Applies inbound input to shared controller state
-  final ControllerService controller;
-
-  // Connected networks' IP Address enumeration
-  final List<NetworkInterface> connectedInterfaces;
-
-  const AppRootProvider({
-    super.key,
-    required this.client,
-    required this.controller,
-    required this.connectedInterfaces,
-    required super.child,
-  });
-
-  static AppRootProvider? of(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<AppRootProvider>();
-  }
-
-  @override
-  bool updateShouldNotify(AppRootProvider oldWidget) {
-    return client != oldWidget.client ||
-        controller != oldWidget.controller ||
-        !listEquals(connectedInterfaces, oldWidget.connectedInterfaces);
   }
 }

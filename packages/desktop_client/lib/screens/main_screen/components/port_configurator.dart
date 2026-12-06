@@ -1,6 +1,7 @@
-import 'package:desktop_client/app/main_window.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
+
+import '../../../app/app_root_provider.dart';
 
 class PortConfigurator extends StatefulWidget {
   const new({super.key, this.provider});

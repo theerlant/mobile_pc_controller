@@ -8,7 +8,7 @@ import 'package:mobile_client/screens/home_screen/home_screen.dart';
 import 'package:mobile_client/screens/permission_gate.dart';
 
 final appRouter = GoRouter(
-  initialLocation: "/controller/generic_steer",
+  initialLocation: "/",
   routes: [
     ShellRoute(
       routes: [

@@ -1,4 +1,4 @@
-import 'package:desktop_client/app/main_window.dart';
+import 'package:desktop_client/app/app_root_provider.dart';
 import 'package:desktop_client/screens/main_screen/components/connecting_device_identifier.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';

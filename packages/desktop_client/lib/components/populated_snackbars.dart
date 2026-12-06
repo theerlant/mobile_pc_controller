@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:desktop_client/app/main_window.dart';
 import 'package:desktop_client/services/client.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
+
+import '../app/app_root_provider.dart';
 
 /// Watches the [Client] and shows a Windows-style notification card docked
 /// to the bottom-right on connected → disconnected transitions.

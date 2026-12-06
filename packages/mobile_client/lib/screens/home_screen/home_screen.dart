@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-// import 'package:mobile_client/app/app_services_scope.dart';
-// import 'package:mobile_client/screens/home_screen/client_discovery_section/client_discovery_section.dart';
+import 'package:mobile_client/app/app_services_scope.dart';
+import 'package:mobile_client/screens/home_screen/client_discovery_section/client_discovery_section.dart';
 import 'package:mobile_client/screens/home_screen/components/connection_info.dart';
 import 'package:mobile_client/screens/home_screen/home_screen_const.dart';
 import 'package:mobile_client/screens/home_screen/layout_selection_section/layout_selection_section.dart';
@@ -33,7 +33,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // final server = AppServicesScope.of(context).server;
+    final server = AppServicesScope.of(context).server;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -45,13 +45,12 @@ class HomeScreen extends StatelessWidget {
             children: [
               _topRow(),
               Expanded(
-                // child: ListenableBuilder(
-                //   listenable: server,
-                //   builder: (context, _) => server.isConnected
-                //       ? const LayoutSelectionSection()
-                //       : const ClientDiscoverySection(),
-                // ),
-                child: const LayoutSelectionSection(),
+                child: ListenableBuilder(
+                  listenable: server,
+                  builder: (context, _) => server.isConnected
+                      ? const LayoutSelectionSection()
+                      : const ClientDiscoverySection(),
+                ),
               ),
             ],
           ),

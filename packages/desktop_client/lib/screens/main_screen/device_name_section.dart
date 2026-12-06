@@ -1,7 +1,8 @@
-import 'package:desktop_client/app/main_window.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:ui/ui.dart';
+
+import '../../app/app_root_provider.dart';
 
 class DeviceName extends StatefulWidget {
   final AppRootProvider? provider;

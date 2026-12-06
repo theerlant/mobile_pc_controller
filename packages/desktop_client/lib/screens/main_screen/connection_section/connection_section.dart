@@ -1,4 +1,4 @@
-import 'package:desktop_client/app/main_window.dart';
+import 'package:desktop_client/app/app_root_provider.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/items/connection_connected.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/items/connection_connecting.dart';
 import 'package:desktop_client/screens/main_screen/connection_section/items/connection_pending.dart';
