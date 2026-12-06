@@ -49,7 +49,7 @@ void main() {
             }
           }
         }
-      } on VjoyError {
+      } on VjoyException {
         isInstalled = false;
       }
     });

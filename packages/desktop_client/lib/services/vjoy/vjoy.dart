@@ -6,12 +6,12 @@ import 'package:win32_registry/win32_registry.dart';
 
 import 'internal/vjoy_interface_types.dart';
 import 'vjoy_device.dart';
-import 'vjoy_error.dart';
+import 'vjoy_exception.dart';
 import 'vjoy_interface_ffi.dart';
 
 export 'internal/vjoy_interface_types.dart';
 export 'vjoy_device.dart';
-export 'vjoy_error.dart';
+export 'vjoy_exception.dart';
 export 'vjoy_interface_ffi.dart';
 
 /// High-level vJoy service, device manager, and discovery provider.
@@ -133,6 +133,52 @@ class Vjoy {
   /// Resets all controls across all vJoy devices.
   void resetAll() {
     ffi.resetAll();
+  }
+
+  /// Waits until the vJoy driver reports itself as enabled.
+  ///
+  /// Throws [VjoyConfigException] if the driver does not become enabled within
+  /// [timeout].
+  Future<void> waitForEnabled({
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    return _waitFor(
+      () => isEnabled,
+      description: 'vJoy driver did not become enabled',
+      timeout: timeout,
+    );
+  }
+
+  /// Waits until device [deviceId] appears in the vJoy configuration.
+  ///
+  /// Throws [VjoyConfigException] if the device is not created within
+  /// [timeout].
+  Future<void> waitForDevice(
+    int deviceId, {
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    if (deviceId < 1 || deviceId > 16) {
+      throw VjoyDeviceInvalid(deviceId);
+    }
+    return _waitFor(
+      () => getExistingDeviceIds().contains(deviceId),
+      description: 'vJoy device $deviceId was not created',
+      timeout: timeout,
+    );
+  }
+
+  Future<void> _waitFor(
+    bool Function() condition, {
+    required String description,
+    required Duration timeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (!condition()) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw VjoyConfigException(description);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
   }
 
   // ==========================================
