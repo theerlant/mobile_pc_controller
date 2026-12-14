@@ -42,16 +42,16 @@ class _ControllerScreenState extends State<ControllerScreen> {
                       ),
                     )
                     .nonNulls,
-                ListenableBuilder(
-                  listenable: widget.controllerState,
-                  builder: (context, child) => Positioned(
-                    top: 0,
-                    left: 0,
-                    child: ControllerStatePrettyPrint(
-                      state: widget.controllerState.state,
-                    ),
-                  ),
-                ),
+                // ListenableBuilder(
+                //   listenable: widget.controllerState,
+                //   builder: (context, child) => Positioned(
+                //     top: 0,
+                //     left: 0,
+                //     child: ControllerStatePrettyPrint(
+                //       state: widget.controllerState.state,
+                //     ),
+                //   ),
+                // ),
               ],
             ),
           ),
